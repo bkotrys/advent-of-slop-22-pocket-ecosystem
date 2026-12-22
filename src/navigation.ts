@@ -2,7 +2,7 @@ import * as T from 'three';
 import { PI, TAU, V, damp, mix, ease } from './material';
 import { boundary, height } from './wilderness';
 import { clamp } from './ecology';
-import { skirt, type Block } from './travel';
+import { ascent, landingSpot, skirt, type Block } from './travel';
 const { sin, cos, hypot } = Math;
 
 export type Coordinate = { x: number; z: number; yaw: number; look: number; above: number };
@@ -34,6 +34,8 @@ export class Pilot {
   walking = 0;
   stride = 0;
   sky = 0;
+  depth = 7;
+  landing = false;
   lift = 0;
   inclination = 0.826;
   camera = new T.PerspectiveCamera(61, 1, 0.041, 690);
@@ -48,12 +50,14 @@ export class Pilot {
     this.targetLook = this.look = loc.look;
     this.above = loc.above;
     this.lift = this.sky = 0;
-    this.pos.set(loc.x, height(loc.x, loc.z) + 1.97 + loc.above, loc.z);
+    const z = loc.z + (loc === origin ? clamp((0.69 - innerWidth / innerHeight) * 5.24, 0, 1.24) : 0);
+    this.pos.set(loc.x, height(loc.x, z) + 1.97 + loc.above, z);
     this.stop();
   }
   stop() {
     this.keys.clear();
     this.stick.set(0, 0);
+    this.landing = false;
     this.destination = undefined;
     this.velocity.set(0, 0, 0);
   }
@@ -80,6 +84,7 @@ export class Pilot {
       if (q.y < height(q.x, q.z) + 0.1) break;
     }
     if (dist > 34 && this.sky < 0.01) q.copy(p).addScaledVector(dir, 13);
+    this.landing = this.sky > 0.29;
     if (this.sky > 0.01) {
       this.lift = 0;
       this.above = 0;
@@ -87,8 +92,7 @@ export class Pilot {
     }
     const distance = hypot(q.x, q.z);
     if (distance > boundary) q.multiplyScalar(boundary / distance);
-    q.y = Math.max(-0.32, height(q.x, q.z)) + 1.97 + this.above;
-    skirt(q, this.solids, boundary);
+    landingSpot(q, this.solids, boundary, (x, z) => Math.max(-0.32, height(x, z)) + 1.97 + this.above);
     this.destination = q;
     return q;
   }
@@ -111,6 +115,7 @@ export class Pilot {
     let dx = 0,
       dz = 0;
     const walking = hypot(f, s) > 0.057 || !!up;
+    if (walking || target || !this.destination) this.landing = false;
     if (walking) {
       this.destination = undefined;
       const m = speed / Math.max(1, hypot(f, s));
@@ -132,18 +137,26 @@ export class Pilot {
         const y = Math.max(0, point.y - height(point.x, point.z) - 2.34);
         this.above = damp(this.above, y, dt, 1.94);
       }
-      if (d > dist) {
+      if (this.landing && this.sky > 0.29) {
+        // Move the ground anchor while the camera is high enough to clear
+        // the trees. The orbit itself remains centred on the island.
+        const k = 1 - Math.exp(-dt * 22.4);
+        p.x += x * k;
+        p.z += z * k;
+        this.velocity.set(0, 0, 0);
+      } else if (d > dist) {
         const pace = Math.min(target ? 10.3 : 8.6 + 79 * this.sky, (d - dist) * (2.5 + 5 * this.sky));
         dx = (x / d) * pace;
         dz = (z / d) * pace;
-        if (!target && d > 1.3 && this.sky < 0.41) this.targetYaw = this.yaw + wrap(Math.atan2(x, -z) - this.yaw);
+        if (!target && !this.landing && d > 1.3 && this.sky < 0.41)
+          this.targetYaw = this.yaw + wrap(Math.atan2(x, -z) - this.yaw);
       } else if (!target) this.destination = undefined;
     }
     this.velocity.x = damp(this.velocity.x, dx, dt, 10);
     this.velocity.z = damp(this.velocity.z, dz, dt, 10);
     p.x = clamp(p.x + dt * this.velocity.x, -boundary, boundary);
     p.z = clamp(p.z + dt * this.velocity.z, -boundary, boundary);
-    skirt(p, this.solids, boundary);
+    if (!this.landing || this.sky < 0.14) skirt(p, this.solids, boundary);
     const ground = Math.max(-0.32, height(p.x, p.z)) + 1.97;
     p.y = damp(p.y, ground + this.above, dt, 9.56);
     this.yaw = damp(this.yaw, this.targetYaw, dt, target ? 4.7 : 14);
@@ -152,21 +165,24 @@ export class Pilot {
     this.stride += this.walking * dt * 1.52;
     const camera = this.camera;
     camera.aspect = w / h;
-    const base = w < h ? 72 : 54;
+    const base = 54 + 25 * ease(clamp((1.22 - w / h) / 0.77));
     camera.fov = mix(base, 25, zoom) + clamp(this.walking - 6, 0, 6) * 0.8;
     camera.position.copy(p);
     const bounce = this.calm ? 0 : this.above > 0.4 ? 0.014 : 0.036;
     camera.position.y += bounce * Math.sin(this.stride) * clamp(this.walking / 3);
     this.sky = damp(this.sky, this.lift, dt, 3.8);
     const high = ease(this.sky);
-    const tilt = mix(this.look, -this.inclination, high);
+    let tilt = this.look;
+    this.depth = 7.23 + this.above;
     if (high > 0.00001) {
       const adjusted = 1 / Math.min(1, (camera.aspect * Math.tan((camera.fov * PI) / 360)) / 0.54);
       const distance = 181 * adjusted;
-      const arm = distance * cos(this.inclination);
-      const from = new V(-sin(this.yaw) * arm, 5 + distance * sin(this.inclination), cos(this.yaw) * arm);
+      const arc = ascent(high, distance, this.look, this.inclination, this.depth);
+      const from = new V(-sin(this.yaw) * arc.arm, 5 + arc.height, cos(this.yaw) * arc.arm);
+      tilt = arc.tilt;
+      this.depth = arc.depth;
       camera.position.lerp(from, high);
-      camera.position.y += Math.sin(high * PI) * 17.4;
+      camera.position.y += arc.arc;
     }
     camera.rotation.set(tilt, -this.yaw, clamp(-this.velocity.x * 0.002, -0.04, 0.04), 'YXZ');
     camera.updateProjectionMatrix();

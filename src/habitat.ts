@@ -54,9 +54,32 @@ export class Habitat {
     this.pilot.restore(origin);
     this.ensure(0);
   }
+  private growing = new Map<number, Territory>();
+  private populate(r: number, immediate: boolean) {
+    if (this.ranges.has(r)) return true;
+    let range = this.growing.get(r);
+    if (!range) {
+      range = new Territory(r, this.scene, this.pilot);
+      this.growing.set(r, range);
+    }
+    if (!range.populate(immediate)) return false;
+    this.growing.delete(r);
+    this.ranges.set(r, range);
+    return true;
+  }
   ensure(r: number) {
-    if (!this.ranges.has(r)) this.ranges.set(r, new Territory(r, this.scene, this.pilot));
+    this.populate(r, true);
     return this.ranges.get(r)!;
+  }
+  prepare() {
+    const r = this.realm;
+    let c = this.available.get(r);
+    if (!c) {
+      c = new Colony(r);
+      this.available.set(r, c);
+    }
+    if (!c.prepare()) return false;
+    return this.populate(1, false) && this.populate(2, false);
   }
   get actors() {
     return Array.from(this.ranges.values()).flatMap((q) => q.actors);
@@ -198,6 +221,8 @@ export class Habitat {
     this.skin = approach(this.skin, this.boarding, dt, this.pilot.calm);
     if (previousSkin > 0 && this.skin === 0) {
       this.colony!.root.visible = false;
+      const dew = this.riding!.back!.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial>;
+      dew.material.opacity = 0.77;
       this.riding = undefined;
       this.colony = undefined;
     }
@@ -206,8 +231,8 @@ export class Habitat {
     const t = this.clock;
     const x = this.pilot.pos.x;
     this.realm = this.riding ? life[this.riding.id]!.realm : x < -16 ? 1 : x > 16 ? 2 : 0;
-    if (x < -6 || t > 5.3) this.ensure(1);
-    if (x > 6 || t > 9.9) this.ensure(2);
+    if (x < -6) this.ensure(1);
+    if (x > 6) this.ensure(2);
     const c = e.climate(this.realm),
       gift = e.active(this.realm);
     this.light = damp(this.light, clamp(c.light, 0.051, 1.48), dt, 1.63);
@@ -221,7 +246,7 @@ export class Habitat {
     this.camera.near = 0.041;
     this.pilot.update(dt, zoom, w, h, this.guide?.origin, reach);
     this.focusDistance = this.guide?.distance ?? this.focus?.distance ?? Math.max(7.23, this.pilot.above + 1.6);
-    if (this.pilot.sky > 0.001) this.focusDistance = Math.max(7.23, this.camera.position.length());
+    if (this.pilot.sky > 0.001) this.focusDistance = this.pilot.depth;
     if (this.skin > 0) this.ride(w, h, dt, e);
     // Reuse a single glow, keeping shader variants stable while the god
     // rises or the colony comes into focus.
@@ -251,6 +276,8 @@ export class Habitat {
       this.dusk,
       c.rain,
       this.skin,
+      this.ranges.get(1)?.order ?? 0,
+      this.ranges.get(2)?.order ?? 0,
     );
     const goal = this.pilot.destination;
     this.waypoint.visible = !!goal;

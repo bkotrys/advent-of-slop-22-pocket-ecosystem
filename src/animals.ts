@@ -482,6 +482,30 @@ export function design(id: number) {
             4,
           );
         }
+      } else if (r === 1) {
+        // The glacial strain feeds on mist. Radial combs drain into the
+        // paired head sacs, with separate feelers sampling the air ahead.
+        for (let lobe = 0; lobe < 4; lobe++) {
+          const base = 0.27 + 0.091 * lobe;
+          const tail = 0.21 + lobe * 0.17;
+          const point = (v: number): P => [
+            (0.24 - 0.32 * lobe) * v - 0.12 * Math.sin(v * PI),
+            (0.91 - 0.18 * lobe) * v + 0.091 * Math.sin(v * TAU),
+            a * (base * v + 0.21 * Math.sin(v * PI)),
+          ];
+          const stalk = Array.from({ length: 15 }, (_, i) => point(i / 14));
+          line(fan, ivory, stalk, [0.047, 0.034, 0.016, 0.005], shellMaterial, 9, 16);
+          for (let k = 2; k < 14; k++) {
+            const start = stalk[k]!,
+              size = 0.041 + 0.217 * Math.sin((PI * k) / 14);
+            const end: P = [start[0] - size * tail, start[1] + size * 0.92, start[2] + a * 0.44 * size];
+            const mid: P = [start[0] - size * 0.69, start[1] + 0.051, start[2] + a * size * 0.43];
+            line(fan, light, [start, mid, end], [0.014, 0.024, 0.002], k % 3 ? glass : skin, 5, 6);
+            if (k % 2 === 0) oval(fan, moonlight, end, [0.009, 0.012, 0.007], bright, 7);
+          }
+          oval(fan, '#91d5ea', point(1), [0.023, 0.053, 0.019], bright, 10);
+        }
+        oval(fan, '#c7ffff', [-0.081, 0.067, 0.145 * a], [0.146, 0.17, 0.086], glass, 16);
       } else {
         add(fan, patch(70, 9, edge), '#ffffff', [0, 0, 0], sail);
         for (let k = 0; k <= 14; k++) {

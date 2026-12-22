@@ -18,6 +18,8 @@ Vaelis is a miniature island suspended in a thin atmosphere. A six-legged grazer
 | Pause time | Space |
 | Sound | M to toggle. Starts silent |
 
+Look for the amber fans of the forest grazers, the branching gills of the herd under the ice arches and the spiral horns by the hot springs. Small glints on their backs mark the nurseries.
+
 The three regions each support four large species and twelve symbionts. Each set of four has a producer, a grazer, a hunter and a warden. Approach the river to startle a shoal. Tap a creature to scatter pollen or touch the grazer’s skin to send a pulse through its colony. Nutrients move up the food web.
 
 Each god commands a high sovereign who relays orders to the other wardens. Watch the light move through the herd when they appear. Discover a surface creature and members of all three tiny communities in one region to attract a longer visit. With enough favor the god bestows a gift for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation.
@@ -28,7 +30,7 @@ One local day takes five seconds. The simulation pauses in a hidden tab. The bro
 
 Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera approaches a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **83,733,056 text tokens** for this entry from 06:31 to 09:53 UTC on 22 December 2026. Of the 83,507,488 input tokens, 82,687,156 were cached and 820,332 were uncached. Output accounted for 225,568 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **98,240,141 text tokens** for this entry from 06:31 to 10:55 UTC on 22 December 2026. Of the 97,994,228 input tokens, 97,102,560 were cached and 891,668 were uncached. Output accounted for 245,913 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 

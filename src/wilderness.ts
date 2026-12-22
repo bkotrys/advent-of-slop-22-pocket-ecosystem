@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { V, PI, TAU, mix, random, texture } from './material';
 import { island } from './island';
 import { shallows } from './stream';
+import { springs } from './springs';
 import type { Block } from './travel';
 import { landmarks } from './landmarks';
 import { houses } from './life';
@@ -201,8 +202,11 @@ function cliff(r: number, obstacles: Block[]) {
     let s = 0.016 + 0.45 * rng() ** 4;
     if (d < 6) s *= 0.25;
     if (i < 230 && d > 9) s += clamp((d - 13) / 20) * 2.67 * rng();
-    const tall = i < 36 && d > 18;
+    const tall = i < 36 && d > 18 && hypot(Math.abs(x) - 31.4, z - 1.6) > 10;
     if (d > 58) s = 0.0001;
+    // Open the grazing trails through the talus around the two outer herds.
+    const path = hypot(Math.abs(x) - 31.4, (z - 1.6) * 0.61);
+    s *= 0.057 + 0.943 * clamp((path - 4.9) / 4.3);
     o.scale.set(s * (1 + rng()), s * (tall ? 3.26 : 0.74 + rng() * 0.51), s * (1 + 0.97 * rng()));
     o.position.set(x, height(x, z) - s * 0.219, z);
     if (o.scale.y > 1.92)
@@ -389,6 +393,33 @@ function canopy(r: number, l: number, obstacles: Block[]) {
     emissiveIntensity: 0.29,
     emissive: 0xffbb60,
   });
+  // Copper gills in the forest become ridged ice-blue combs in the
+  // estuary. Read instance coordinates before the wind transforms them.
+  crown.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying float cold;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        cold=smoothstep(12.,24.,-instanceMatrix[3].x);
+        float edge=length(transformed.xz);
+        transformed.xz*=1.-cold*.26;
+        transformed.y+=cold*edge*(.31+.46*pow(abs(sin(atan(transformed.x,transformed.z)*7.)),4.));
+     `,
+      );
+    shader.fragmentShader =
+      'varying float cold;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+        #include <emissivemap_fragment>
+        float kelvin=dot(texture2D(map,vMapUv).rgb,vec3(.21,.72,.07));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.159,.58,.833)*(.27+1.27*kelvin),cold);
+        totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(.051,.29,.45)*kelvin,cold);
+     `,
+      );
+  };
   const points = [
     [-6, 4, 1.42],
     [8, -1, 1.08],
@@ -401,7 +432,12 @@ function canopy(r: number, l: number, obstacles: Block[]) {
     const a = rng() * TAU,
       d = 16 + rng() * 45;
     if (cos(a) < 0.09 && cos(a) > -0.75 && sin(a) < 0) continue;
-    points.push([Math.cos(a) * d, Math.sin(a) * d, 0.55 + 2.53 * rng()]);
+    const x = cos(a) * d,
+      z = sin(a) * d;
+    const ratio = 1 - 0.39 * clamp((d - 22) / 29);
+    const k = (0.55 + 2.53 * rng()) * ratio;
+    if (Math.abs(Math.abs(x) - 31.4) < 5.4 && z < 10 && z > -8) continue;
+    points.push([x, z, k]);
   }
   function plant(o: T.Object3D, i: number) {
     const [x, z, s] = points[i] as [number, number, number];
@@ -451,13 +487,17 @@ function canopy(r: number, l: number, obstacles: Block[]) {
 function skyDome(r: number) {
   const env = texture(houses[r]!.code);
   const high = { value: 0 },
+    west = { value: texture('tide') },
+    east = { value: texture('cinder') },
+    longitude = { value: 0 },
     space = { value: texture('sky') };
+  east.value.wrapS = west.value.wrapS = T.MirroredRepeatWrapping;
   env.wrapS = T.MirroredRepeatWrapping;
   const exposure = { value: 1 },
     night = { value: 0 },
     glory = { value: 0 };
   const mat = new T.ShaderMaterial({
-    uniforms: { photo: { value: env }, exposure, night, glory, space, high },
+    uniforms: { photo: { value: env }, exposure, night, glory, space, high, west, east, longitude },
     side: T.BackSide,
     depthWrite: false,
     vertexShader: `
@@ -466,7 +506,8 @@ function skyDome(r: number) {
     `,
     fragmentShader: `
     varying vec3 dir;
-    uniform sampler2D photo,space;
+    uniform sampler2D photo,space,west,east;
+    uniform float longitude;
     uniform float high;
     uniform float exposure,night,glory;
     void main(){
@@ -474,9 +515,15 @@ function skyDome(r: number) {
       float a=atan(v.x,-v.z);
       float y=asin(v.y);
       vec2 uv=vec2(.5+a*.4774648,.455+y*.986);
-      vec3 c=texture2D(photo,clamp(uv,vec2(-2.,.006),vec2(2.,.995))).rgb;
+      uv=clamp(uv,vec2(-2.,.006),vec2(2.,.995));
+      float zone=longitude+v.x*9.;
+      vec3 c=texture2D(photo,uv).rgb;
+      float cold=smoothstep(12.,29.,-zone),hot=smoothstep(13.,29.,zone);
+      c=mix(c,texture2D(west,uv).rgb,cold);
+      c=mix(c,texture2D(east,uv).rgb,hot);
       float p=smoothstep(.31,1.29,y);
-      c=mix(c,vec3(.113,.263,.335),p*.93);
+      vec3 zenith=mix(vec3(.113,.263,.335),vec3(.061,.201,.48),cold);
+      c=mix(c,mix(zenith,vec3(.386,.117,.071),hot),p*.93);
       c=mix(c,vec3(.082,.156,.223),smoothstep(.26,.66,-y));
       vec3 sun=normalize(vec3(-.72,.59,-.76));
       c+=vec3(1.,.64,.35)*pow(max(0.,dot(v,sun)),24.)*.37;
@@ -494,7 +541,7 @@ function skyDome(r: number) {
   });
   const mesh = new T.Mesh(new T.SphereGeometry(224, 52, 30), mat);
   mesh.renderOrder = -50;
-  return { mesh, exposure, night, glory, high };
+  return { mesh, exposure, night, glory, high, longitude };
 }
 function air(r: number) {
   const g = new T.Group(),
@@ -562,10 +609,12 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     floor = groundMesh(r, l),
     pocket = island(),
     relief = landmarks(obstacles),
+    vents = springs(obstacles),
     grass = ribbons(r, l),
     weather = air(r);
   group.add(
     pocket.g,
+    vents.group,
     relief.group,
     shoals.group,
     sky.mesh,
@@ -594,6 +643,9 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
   scene.fog = mist;
   const dawn = new T.Color(palette.mist),
     dark = new T.Color(0x102642);
+  const ice = new T.Color(0x74d3fa),
+    copper = new T.Color(0xf6945a),
+    shine = new T.Color(0xa6ecff);
   const sunColor = new T.Color(palette.sky),
     moonColor = new T.Color(0x889afa);
   function frame(
@@ -606,12 +658,18 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     dusk: number,
     moisture: number,
     skin: number,
+    tide: number,
+    ember: number,
   ) {
     const high = clamp((eye.y - 21) / 53);
     sky.high.value = high;
+    sky.longitude.value = eye.x;
+    const west = clamp((-eye.x - 12) / 17) * (1 - high);
+    const east = clamp((eye.x - 13) / 16) * (1 - high);
     pocket.frame(t, high);
     shoals.frame(t, eye);
     relief.frame(t, moisture);
+    vents.frame(t, tide, ember);
     if (high < 0.18 && skin < 0.46 && (t - previous > 0.13 || eye.distanceToSquared(sky.mesh.position) > 0.221)) {
       sun.shadow.needsUpdate = true;
       previous = t;
@@ -623,6 +681,8 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     mist.density = (0.018 + moisture * 0.0046 + (rain ? 0.008 : 0)) * (1 - 0.941 * high);
     mist.color
       .copy(dawn)
+      .lerp(ice, west * 0.86)
+      .lerp(copper, east * 0.77)
       .multiplyScalar(0.36 + 0.24 * energy)
       .lerp(dark, dusk);
     river.t.value = t;
@@ -632,7 +692,11 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
       sun.target.position.set(Math.round(eye.x * 6) / 6, eye.y, Math.round(eye.z * 6) / 6);
     sun.position.copy(sun.target.position).add(new V(-15, 21, -11));
     sun.intensity = (1.61 + energy * 4.62) * (1 - 0.83 * dusk);
-    sun.color.copy(sunColor).lerp(moonColor, dusk);
+    sun.color
+      .copy(sunColor)
+      .lerp(shine, west * 0.72)
+      .lerp(copper, east * 0.69)
+      .lerp(moonColor, dusk);
     moon.intensity = gift ? 3.47 : 2.35;
     fill.intensity = 1.6 - 0.99 * dusk;
     weather.g.visible = high < 0.82;

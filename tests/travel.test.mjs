@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { approach, flight, skirt } from '../src/travel.ts';
+import { ascent, approach, flight, landingSpot, skirt } from '../src/travel.ts';
 import { articulated } from '../src/hinges.ts';
 
 test('A single reversible approach keeps a continuous view for hosts near and far', () => {
@@ -92,4 +92,33 @@ test('Rigid plates keep the same coordinates after merging and each animal poses
       assert.ok(expected.distanceTo(actual) < 1e-6);
     }
   }
+});
+test('The perspective tracks its anchor through an ascent at any starting pitch', () => {
+  for (const pitch of [-1.34, -0.15, 0, 1.35])
+    for (const range of [181, 330]) {
+      const target = 0.826;
+      const start = ascent(0, range, pitch, target, 7.23);
+      const end = ascent(1, range, pitch, target, 7.23);
+      assert.ok(Math.abs(start.tilt - pitch) < 1e-8);
+      assert.ok(Math.abs(end.tilt + target) < 1e-8);
+      for (let i = 0; i < 500; i++) {
+        const high = i / 500;
+        const { tilt, depth, arm, height, arc } = ascent(high, range, pitch, target, 7.23);
+        assert.ok(Math.abs(depth * Math.cos(tilt) - arm * high - 7.23 * Math.cos(pitch) * (1 - high)) < 1e-6);
+        assert.ok(
+          Math.abs(depth * Math.sin(tilt) + height * high + arc - 7.23 * Math.sin(pitch) * (1 - high)) < 1e-6,
+        );
+      }
+    }
+});
+test('Land at the closest free elevation between overlapping rocks and the island rim', () => {
+  const walls = [
+    { x: 5, z: 0, radius: 2, bottom: 0, top: 4 },
+    { x: 4, z: 2, radius: 2.1, bottom: 0, top: 5 },
+  ];
+  const point = { x: 5, y: 1, z: 0 };
+  landingSpot(point, walls, 5, (x, z) => Math.sin(x + z) + 2);
+  assert.ok(Math.hypot(point.x, point.z) < 5);
+  assert.equal(point.y, Math.sin(point.x + point.z) + 2);
+  for (const wall of walls) assert.ok(Math.hypot(point.x - wall.x, point.z - wall.z) > wall.radius);
 });

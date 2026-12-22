@@ -52,3 +52,47 @@ export function flight(progress: number, length: number) {
   const rise = Math.max(0, Math.sin(along * Math.PI)) ** 1.17 * lift;
   return { along, rise };
 }
+
+// Interpolate the focus point as well as the observer. With a linear pitch
+// blend the near landscape drops out of frame halfway through the ascent.
+export function ascent(high: number, range: number, pitch: number, inclination: number, focus: number) {
+  const arm = range * Math.cos(inclination);
+  const height = range * Math.sin(inclination);
+  const arc = Math.sin(high * Math.PI) * 13.2;
+  const forward = (1 - high) * focus * Math.cos(pitch) + high * arm;
+  const vertical = (1 - high) * focus * Math.sin(pitch) - high * height - arc;
+  return { arm, height, arc, tilt: Math.atan2(vertical, forward), depth: Math.hypot(vertical, forward) };
+}
+
+// A tap on an overhang selects the closest patch of clear ground. Test each
+// candidate at its own elevation, particularly on the steep side of a crag.
+export function landingSpot(
+  pos: Position,
+  solids: Block[],
+  edge: number,
+  elevation: (x: number, z: number) => number,
+) {
+  const px = pos.x,
+    pz = pos.z;
+  for (let i = 0; i < 620; i++) {
+    const a = 2.39996323 * i,
+      d = 0.37 * Math.sqrt(i);
+    const x = px + Math.cos(a) * d,
+      z = pz + Math.sin(a) * d;
+    if (x * x + z * z > (edge - 0.14) ** 2) continue;
+    const y = elevation(x, z);
+    if (
+      solids.some(
+        (s) =>
+          y >= s.bottom - 0.26 && y <= s.top + 0.36 && (x - s.x) ** 2 + (z - s.z) ** 2 < (s.radius + 0.35) ** 2,
+      )
+    )
+      continue;
+    pos.x = x;
+    pos.y = y;
+    pos.z = z;
+    return;
+  }
+  pos.y = elevation(px, pz);
+  skirt(pos, solids, edge);
+}

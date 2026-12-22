@@ -56,7 +56,8 @@ function shield(realm: number) {
   mat.userData.beat = beat;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.vaPulse = beat;
-    shader.fragmentShader = 'uniform vec3 vaPulse;\n' + shader.fragmentShader;
+    shader.uniforms.vaRealm = { value: realm };
+    shader.fragmentShader = 'uniform vec3 vaPulse;uniform float vaRealm;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -65,6 +66,12 @@ function shield(realm: number) {
        vec3 trace=texture2D(map,vMapUv*5.467+.618).rgb;
        float l=dot(trace,vec3(.21,.72,.07));
        diffuseColor.rgb*=.79+1.11*l;
+       float tone=dot(diffuseColor.rgb,vec3(.212,.715,.073));
+       if(vaRealm>1.5){
+           diffuseColor.rgb=tone*vec3(2.26,.78,.307)+diffuseColor.b*vec3(.219,.048,.071);
+       }else if(vaRealm>.5){
+           diffuseColor.rgb=vec3(.59,1.31,1.73)*tone+vec3(.19,.28,.34)*pow(tone*4.,1.4);
+       }
      `,
       )
       .replace(
@@ -75,7 +82,15 @@ function shield(realm: number) {
        float d=length(p);
        float front=vaPulse.z*6.37;
        float signal=(1.-smoothstep(.0,1.08+front*.09,abs(d-front+.46*trace.g)))*(1.-smoothstep(6.,22.,d));
-       totalEmissiveRadiance+=vec3(.11,.94,.87)*signal*(.21+trace.b*3.1);
+       vec3 halo=vec3(.11,.94,.87);
+       if(vaRealm>1.5){
+           halo=vec3(1.,.36,.039);
+           totalEmissiveRadiance=halo*(.071+smoothstep(.064,.387,tone)*.56);
+       }else if(vaRealm>.5){
+           halo=vec3(.39,.91,1.);
+           totalEmissiveRadiance=halo*(.016+smoothstep(.073,.351,tone)*.247);
+       }
+       totalEmissiveRadiance+=halo*signal*(.21+trace.b*3.1);
      `,
       );
   };
@@ -91,6 +106,24 @@ export function mount(host: T.Group, realm: number) {
   site.position.set(-0.1, 0, 0);
   site.scale.setScalar(unit);
   site.add(shield(realm));
+  // A low-cost glimmer of the colony remains visible to a ground observer.
+  // These lights share the positions of the individual nurseries.
+  const seeds = new T.BufferGeometry().setFromPoints(
+    nurseries.map(([x, z], i) => new V(x, shellAt(x, z) + (i < 4 ? 1.39 : 2.48), z)),
+  );
+  const dew = new T.Points(
+    seeds,
+    new T.PointsMaterial({
+      color: realm === 0 ? 0xffdb61 : realm === 1 ? 0x9befff : 0xff9a46,
+      map: soft(true),
+      transparent: true,
+      opacity: 0.77,
+      blending: T.AdditiveBlending,
+      size: 0.17,
+      depthWrite: false,
+    }),
+  );
+  site.add(dew);
   joint.add(site);
   return site;
 }
@@ -211,20 +244,24 @@ export class Colony {
   toTilt = 0.57;
   key = new Set<string>();
   realm: number;
+  private built = 0;
+  private ground = new T.PlaneGeometry(1, 1).rotateX(-PI * 0.5);
+  private ink = new T.MeshBasicMaterial({
+    map: soft(),
+    color: 0x09121e,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.83,
+  });
   constructor(realm: number) {
     this.realm = realm;
     this.root.add(hairs(realm));
-    const ground = new T.PlaneGeometry(1, 1);
-    ground.rotateX(-PI * 0.5);
-    const ink = new T.MeshBasicMaterial({
-      map: soft(),
-      color: 0x09121e,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.83,
-    });
-    for (let i = 0; i < nurseries.length; i++) {
-      const id = base(realm, 2) + i;
+  }
+  prepare(limit = 1) {
+    const until = Math.min(nurseries.length, this.built + limit);
+    while (this.built < until) {
+      const i = this.built++;
+      const id = base(this.realm, 2) + i;
       const factory = design(id);
       const count = i === 0 ? 6 : i === 1 ? 4 : i % 4 === 0 ? 3 : i % 4 === 1 ? 2 : 1;
       for (let j = 0; j < count; j++) {
@@ -232,7 +269,7 @@ export class Colony {
           [x, z, size] = nurseries[i]!;
         const u = i < 4 ? (i === 2 ? 2.54 : 0) : 1.55 + 0.47 * (i % 4);
         const k = size * (j ? 0.31 + 0.28 * Math.sin(j + 1) ** 2 : 1);
-        const shadow = new T.Mesh(ground, ink);
+        const shadow = new T.Mesh(this.ground, this.ink);
         shadow.scale.set(k * 2.71, 1, k * 1.78);
         const actor = {
           ...m,
@@ -252,8 +289,10 @@ export class Colony {
         this.root.add(m.group, shadow);
       }
     }
+    return this.built === nurseries.length;
   }
   seat(mount: T.Group) {
+    this.prepare(nurseries.length);
     this.root.removeFromParent();
     mount.add(this.root);
     this.pulse = (
@@ -304,6 +343,8 @@ export class Colony {
     t = this.phase;
     this.pulse.z += dt;
     this.root.visible = opened > 0.116;
+    const glint = surface.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial>;
+    glint.material.opacity = 0.84 * (1 - clamp(opened * 3.1));
     for (const a of this.inhabitants) {
       const s = life[a.id]!,
         j = s.role;

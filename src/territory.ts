@@ -42,6 +42,8 @@ export class Territory {
   arrival = 0;
   stream: ReturnType<typeof currents>;
   offset: number;
+  private seeds: Generator<void>;
+  private grown = false;
   constructor(
     public realm: number,
     public scene: T.Scene,
@@ -51,6 +53,19 @@ export class Territory {
     this.offset = r === 1 ? -31.4 : r === 2 ? 31.4 : 0;
     this.stream = currents(r);
     scene.add(this.stream.dust);
+    this.seeds = this.hatch();
+  }
+  populate(immediate: boolean) {
+    while (!this.grown) {
+      this.grown = !!this.seeds.next().done;
+      if (!immediate) break;
+    }
+    return this.grown;
+  }
+  // Yield between mesh construction and posing, then between individual
+  // animals. All of them enter their territory on the same simulation tick.
+  private *hatch() {
+    const r = this.realm;
     const contact = new T.PlaneGeometry(1, 1);
     contact.rotateX(-Math.PI / 2);
     const ink = new T.MeshBasicMaterial({
@@ -103,6 +118,7 @@ export class Territory {
       const id = base(r, 1) + j,
         s = life[id]!,
         factory = design(id);
+      yield;
       const points = centersXZ[j]!;
       for (let k = 0; k < points.length; k++) {
         const [u, v] = points[k] as [number, number],
@@ -138,16 +154,19 @@ export class Territory {
         actor.group.scale.setScalar(scale);
         actor.group.traverse((o) => {
           if (o instanceof T.Mesh) {
-            o.castShadow = true && !o.material.transparent;
+            o.castShadow = !o.material.transparent;
             o.receiveShadow = true;
           }
         });
         shadow.scale.set(scale * 2.41, 1, scale * 1.53);
         this.actors.push(actor);
         if (j === 1) actor.back = mount(actor.group, r);
-        this.scene.add(actor.group);
-        this.scene.add(shadow);
+        yield;
       }
+    }
+    for (const a of this.actors) {
+      a.group.visible = a.shadow.visible = false;
+      this.scene.add(a.group, a.shadow);
     }
   }
   private blessing(t: number, dt: number, blessed: boolean) {

@@ -306,6 +306,21 @@ function start() {
   let dpr = limit();
   let w = 0,
     h = 0;
+  // Prepare one species per idle period so that a first tap on a grazer
+  // rarely needs to construct the entire symbiont colony synchronously.
+  const ready = new Set<number>();
+  let warming = false;
+  function warm(world: Habitat) {
+    if (warming || ready.has(world.realm) || world.clock < 0.41 || world.immersed || world.pilot.sky > 0.12) return;
+    warming = true;
+    const work = () => {
+      warming = false;
+      if (document.hidden || world.immersed) return;
+      if (world.prepare()) ready.add(world.realm);
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(work, { timeout: 230 });
+    else setTimeout(work, 43);
+  }
   function size() {
     w = innerWidth;
     h = innerHeight;
@@ -353,6 +368,7 @@ function start() {
         moving = true;
       }
       site.update(w, h, dt, zoom, e, !paused);
+      warm(site);
       if (sound.enabled) sound.change(site.realm, site.onboard ? 2 : 1);
       lens!.draw(site.scene, site.camera, dt, site.focusDistance, site.skin, site.order);
     }
