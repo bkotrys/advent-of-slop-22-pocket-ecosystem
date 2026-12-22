@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { approach, flight, skirt } from '../src/travel.ts';
+import { articulated } from '../src/hinges.ts';
+
+test('A single reversible approach keeps a continuous view for hosts near and far', () => {
+  for (const distance of [0.17, 1, 6, 36, 142]) {
+    const start = flight(0, distance),
+      end = flight(1, distance);
+    assert.equal(start.along, 0);
+    assert.equal(start.rise, 0);
+    assert.equal(end.along, 1);
+    assert.ok(end.rise < 1e-10);
+    let pos = start;
+    for (let i = 1; i <= 2000; i++) {
+      const next = flight(i / 2000, distance);
+      assert.ok(next.along >= pos.along && next.along <= 1 && next.rise >= 0);
+      assert.ok(next.along - pos.along < 0.003);
+      assert.ok(Math.abs(next.rise - pos.rise) < 0.04);
+      pos = next;
+    }
+  }
+});
+test('Reduced motion and normal flight both reach exact endpoints without overshoot', () => {
+  for (const calm of [false, true])
+    for (const fps of [8, 25, 60, 120]) {
+      let v = 0,
+        t = 0;
+      while (v < 1 && t < 5) {
+        v = approach(v, true, 1 / fps, calm);
+        t += 1 / fps;
+      }
+      assert.equal(v, 1);
+      assert.ok(Math.abs(t - (calm ? 0.82 : 3.46)) <= 1.01 / fps);
+      while (v > 0 && t < 9) {
+        v = approach(v, false, 1 / fps, calm);
+        t += 1 / fps;
+      }
+      assert.equal(v, 0);
+    }
+});
+test('The pilot can slide past a trunk, fly above it and remain inside the island rim', () => {
+  const walls = [{ x: 1, z: 2, bottom: 0, top: 7, radius: 2 }];
+  const p = { x: 1, y: 2, z: 2 };
+  skirt(p, walls, 54);
+  assert.equal(p.x, 3);
+  p.z += 0.6;
+  p.x -= 0.4;
+  skirt(p, walls, 54);
+  assert.ok(p.z > 2.6);
+  assert.ok(Math.abs(Math.hypot(p.x - 1, p.z - 2) - 2) < 1e-8);
+  p.y = 10;
+  p.x = 1;
+  skirt(p, walls, 54);
+  assert.equal(p.x, 1);
+  p.x = 50;
+  p.z = -50;
+  skirt(p, walls, 54);
+  assert.ok(Math.hypot(p.x, p.z) <= 54.000001);
+});
+test('Rigid plates keep the same coordinates after merging and each animal poses independently', () => {
+  const root = new T.Group(),
+    material = new T.MeshBasicMaterial();
+  const fore = new T.Group();
+  fore.name = 'fore';
+  fore.position.set(1, 2, -1);
+  root.add(fore);
+  const toe = new T.Group();
+  toe.name = 'toe';
+  fore.add(toe);
+  toe.position.y = -1;
+  const shape = new T.BoxGeometry(0.4, 0.6, 0.7);
+  for (const parent of [root, fore, toe]) parent.add(new T.Mesh(shape, material));
+  const make = articulated(root);
+  const a = make(),
+    b = make();
+  for (const actor of [a, b]) {
+    actor.scale.setScalar(1.62);
+    actor.position.set(4, 5, 6);
+    actor.getObjectByName('fore').rotation.z = actor === a ? 0.6 : -0.32;
+    actor.updateMatrixWorld(true);
+    const sheets = actor.children.filter((x) => x.isSkinnedMesh);
+    assert.equal(sheets.length, 1);
+    const sheet = sheets[0];
+    sheet.skeleton.update();
+    for (let i = 0; i < 3; i++) {
+      const expected = new T.Vector3().fromBufferAttribute(shape.attributes.position, 0);
+      [actor, actor.getObjectByName('fore'), actor.getObjectByName('toe')][i].localToWorld(expected);
+      const actual = sheet.getVertexPosition(i * shape.attributes.position.count, new T.Vector3());
+      sheet.localToWorld(actual);
+      assert.ok(expected.distanceTo(actual) < 1e-6);
+    }
+  }
+});

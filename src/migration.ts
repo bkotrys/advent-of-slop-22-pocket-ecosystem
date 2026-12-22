@@ -8,7 +8,7 @@ import { height } from './wilderness';
 const { sin, cos } = Math;
 // Fry point down their local Z axis. Only the two lateral sails bend in
 // the vertex shader. One draw call can animate a whole migrating school.
-function fingerling() {
+export function fingerling() {
   const body = new T.SphereGeometry(1, 11, 7);
   body.scale(0.088, 0.063, 0.364);
   const fin = new T.PlaneGeometry(1, 1, 7, 9);

@@ -1,6 +1,5 @@
-import { art, PI, TAU, damp, texture, mix } from './material';
+import { art, TAU, damp, mix } from './material';
 import { base, houses } from './life';
-import type { Planet } from './orbit';
 import type { Ecology } from './ecology';
 
 // On browsers without WebGL2 the four scales remain accessible as an atlas.
@@ -14,42 +13,6 @@ function plate(key: string) {
     photos.set(key, img);
   }
   return img.naturalWidth ? img : null;
-}
-export function atlasOrbit(g: CanvasRenderingContext2D, p: Planet) {
-  const img = texture('map').image as HTMLImageElement | null;
-  if (!img?.width) return;
-  const d = p.radius;
-  g.save();
-  g.translate(p.cx, p.cy);
-  g.rotate(-0.11);
-  g.beginPath();
-  g.arc(0, 0, d, 0, TAU);
-  g.shadowColor = '#88cfff';
-  g.shadowBlur = 23;
-  g.fillStyle = '#063452';
-  g.fill();
-  g.shadowBlur = 0;
-  g.clip();
-  const ox = img.width * (0.5 - (p.angle + 0.031 * Math.sin(p.clock * 0.09)) / TAU);
-  const oy = img.height * (0.5 - p.pitch / PI);
-  const w = 4 * d,
-    h = 2 * d,
-    start = -(((((ox / img.width) * w) % w) + w) % w);
-  for (const x of [start - w, start, start + w])
-    for (const y of [-h, 0, h]) g.drawImage(img, x, y - (oy / img.height) * h, w, h);
-  const shade = g.createLinearGradient(-d, -d, d, d);
-  shade.addColorStop(0, '#eadebf52');
-  shade.addColorStop(0.4, '#1c5f8c11');
-  shade.addColorStop(0.88, '#000616ed');
-  g.fillStyle = shade;
-  g.fillRect(-d, -d, d * 2, d * 2);
-  const edge = g.createRadialGradient(0, 0, d * 0.8, 0, 0, d);
-  edge.addColorStop(0, '#67b6ff00');
-  edge.addColorStop(0.9, '#67b6ff4f');
-  edge.addColorStop(1, '#cff1ffcc');
-  g.fillStyle = edge;
-  g.fillRect(-d, -d, d * 2, d * 2);
-  g.restore();
 }
 export class Atlas {
   realm: number;
@@ -94,8 +57,11 @@ export class Atlas {
     }
     return match;
   }
-  destroy() {
-    this.primary.length = 0;
+  visit(realm: number, layer: number) {
+    this.reset();
+    this.realm = realm;
+    this.layer = layer;
+    for (const a of this.primary) a.id = base(realm, layer) + a.role;
   }
   draw(g: CanvasRenderingContext2D, w: number, h: number, dt: number, zoom: number, e: Ecology, overlay: boolean) {
     const code = houses[this.realm]!.code;

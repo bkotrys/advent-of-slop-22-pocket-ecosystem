@@ -1,0 +1,136 @@
+import * as T from 'three';
+import { damp } from './material';
+
+// One camera, with a circle of confusion based on view depth. The kernel
+// rejects foreground samples behind an edge, to keep fine hairs legible.
+const vertex = `
+  varying vec2 coord;
+  void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}
+`;
+const fragment = `
+  varying vec2 coord;
+  uniform sampler2D world,dist;
+  uniform float focus,sensor,aperture,near,far,charge;
+  uniform vec2 texel;
+  vec3 radiance(vec2 uv) {
+    vec3 col=texture2D(world,uv).rgb;
+    if(any(isnan(col))||any(isinf(col)))return vec3(.08,.14,.12);
+    return min(col,vec3(16.));
+  }
+  float zAt(vec2 uv){
+    float z=texture2D(dist,uv).r;
+    return near*far/(far+z*(near-far));
+  }
+  float blur(float z){
+    float width=clamp(abs(1.-focus/max(z,near))-.16,0.,2.);
+    return width*aperture;
+  }
+  vec3 film(vec3 x){
+    // Soft shoulder rolloff into the highlights while preserving separation
+    // between different colours of luminous tissue.
+    vec3 gain=x*1.19;
+    vec3 bright=gain/(1.05+gain*.64);
+    float luma=dot(bright,vec3(.2126,.7152,.0722));
+    vec3 c=mix(vec3(luma),bright,1.083);
+    float cool=1.-smoothstep(.0,.48,luma);
+    c*=mix(vec3(1.05,1.,.945),vec3(.69,.85,.968),cool);
+    c+=vec3(.002,.006,.009)*cool;
+    return max(vec3(0.),c);
+  }
+  void main(){
+    vec2 p=coord*2.-1.;
+    float z=zAt(coord);
+    float radius=blur(z);
+    vec3 center=radiance(coord);
+    float seed=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float a=seed*6.2831853;
+    vec2 b=vec2(cos(a),sin(a));
+    vec3 cloud=center;
+    float weights=1.;
+    float occlusion=0.;
+    vec3 bloom=max(center-.63,vec3(0.));
+    for(int i=0;i<9;i++){
+       b=mat2(-.73737,.67549,-.67549,-.73737)*b;
+       float w=sqrt((float(i)+.51)/9.);
+       vec2 q=coord+texel*b*w*max(.17,radius);
+       vec3 c=radiance(q);
+       float sampleZ=zAt(q);
+       float weight=mix(.16,1.,smoothstep(.76,1.,sampleZ/z));
+       if(sampleZ>z*1.079&&radius<1.) weight*=.28;
+       cloud+=c*weight;
+       weights+=weight;
+       vec2 wide=coord+texel*b*(1.+w*w*sensor);
+       float depth=zAt(wide);
+       float fraction=1.-depth/z;
+       occlusion+=smoothstep(.041,.15,fraction)*(1.-smoothstep(.13,.41,fraction));
+       bloom+=max(radiance(wide)-.76,vec3(0.));
+    }
+    vec3 col=mix(cloud/weights,center,.51*(1.-smoothstep(.15,1.56,radius)));
+    col*=1.-.52*occlusion/9.;
+    col+=bloom*(.046+.015*charge);
+    // Gentle lens falloff and a restrained photographic grain.
+    col*=max(.54,1.046-.246*dot(p,p));
+    col=film(col);
+    col+=(seed-.5)*.0042;
+    gl_FragColor=vec4(col,1.);
+    #include <colorspace_fragment>
+  }`;
+export class Lens {
+  scene = new T.Scene();
+  projection = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  buffer: T.WebGLRenderTarget;
+  px = new T.Vector2();
+  uniforms = {
+    world: { value: null as T.Texture | null },
+    dist: { value: null as T.Texture | null },
+    texel: { value: new T.Vector2() },
+    focus: { value: 6.4 },
+    near: { value: 0.04 },
+    far: { value: 290 },
+    aperture: { value: 4 },
+    sensor: { value: 16 },
+    charge: { value: 0 },
+  };
+  constructor(public renderer: T.WebGLRenderer) {
+    const hdr = renderer.extensions.has('EXT_color_buffer_float');
+    this.buffer = new T.WebGLRenderTarget(1, 1, {
+      depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
+      type: hdr ? T.HalfFloatType : T.UnsignedByteType,
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+    });
+    const u = this.uniforms;
+    u.world.value = this.buffer.texture;
+    u.dist.value = this.buffer.depthTexture;
+    this.scene.add(
+      new T.Mesh(
+        new T.PlaneGeometry(2, 2),
+        new T.ShaderMaterial({
+          uniforms: u,
+          vertexShader: vertex,
+          fragmentShader: fragment,
+          depthTest: false,
+          depthWrite: false,
+        }),
+      ),
+    );
+  }
+  draw(scene: T.Scene, camera: T.PerspectiveCamera, dt: number, depth: number, macro: number, charge: number) {
+    const r = this.renderer,
+      u = this.uniforms;
+    r.getDrawingBufferSize(this.px);
+    const { x, y } = this.px;
+    this.buffer.setSize(x, y);
+    u.texel.value.set(1 / x, 1 / y);
+    u.near.value = camera.near;
+    u.far.value = camera.far;
+    u.focus.value = damp(u.focus.value, depth, dt, macro > 0 ? 24 : 5);
+    u.sensor.value = Math.max(9, y * 0.021);
+    u.aperture.value = Math.min(y, 1150) * (0.0042 + 0.0029 * macro);
+    u.charge.value = charge;
+    r.setRenderTarget(this.buffer);
+    r.render(scene, camera);
+    r.setRenderTarget(null);
+    r.render(this.scene, this.projection);
+  }
+}

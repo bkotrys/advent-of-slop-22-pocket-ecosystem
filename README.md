@@ -2,32 +2,33 @@
 
 [Explore Vaelis](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/) · [Advent of AI Slop, day 22](https://advent-of-slop.quesma.com/)
 
-You arrive in the forest. The creature under your feet carries a smaller ecosystem of its own.
+Vaelis is a miniature island suspended in a thin atmosphere. A six-legged grazer crosses the clearing in front of you. Take a closer look at its back.
 
 | To explore | Use |
 | --- | --- |
 | Look around | Drag the view |
 | Move | Tap the ground, hold to walk ahead, or use WASD and the arrow keys |
 | Fly | E to rise, Q to descend, Shift to hurry |
-| Follow a creature | Tap it once. Drag to let go |
-| Go deeper | Tap the creature again, spread two fingers, scroll in, or press Enter |
-| Go back | Pinch, scroll out, use Escape or right-click. Far enough out you can turn the whole planet |
-| Visit another region | Travel past the horizon, pick it from orbit or press 1 to 3 |
+| Follow a creature | Tap a distant animal. Drag to let go |
+| Reach the skin | Tap a nearby grazer, tap a distant one twice, zoom in on it, or press Enter |
+| Explore a colony | Tap the skin to travel, tap a symbiont to follow, drag to orbit and pinch or scroll to zoom |
+| Leave the colony | Scroll or pinch out, double-tap, press Escape or Enter, or right-click |
+| Visit another region | Walk towards the crystals or the embers. Scroll out for a view of the island, drag to turn it and tap a landing spot |
 | Return to the clearing | C |
 | Pause time | Space |
 | Sound | M to toggle. Starts silent |
 
-The three regions support 48 fictional species across four scales. A grazer's plates, a flower's filaments, a hunter's wings and a warden's brood shelter different landscapes. Touch a creature to scatter pollen. Follow the little swarm and see which animals respond. Nutrients reach progressively larger hosts and strengthen the local food web.
+The three regions each support four large species and twelve symbionts. Each set of four has a producer, a grazer, a hunter and a warden. Approach the river to startle a shoal. Tap a creature to scatter pollen or touch the grazer’s skin to send a pulse through its colony. Nutrients move up the food web.
 
-Each god commands a high sovereign. Its vassals keep the hunt in check. Get close to a creature at every scale in one region to call its god for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation. Look for streams of light carrying orders between them.
+Each god commands a high sovereign who relays orders to the other wardens. Watch the light move through the herd when they appear. Discover a surface creature and members of all three tiny communities in one region to attract a longer visit. With enough favor the god bestows a gift for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation.
 
 One local day takes five seconds. The simulation pauses in a hidden tab. The browser stores discoveries, nutrients, population and favor locally. WebGL 2 is required for the 3D world. Browsers without it get an illustrated atlas.
 
 ## How it was made
 
-Built with GPT-6 in Codex. The planet uses custom shaders and the animals use jointed procedural geometry. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
+Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera approaches a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **54,968,148 text tokens** for this entry from 06:31 to 09:06 UTC on 22 December 2026. Of the 54,804,117 input tokens, 54,214,057 were cached and 590,060 were uncached. Output accounted for 164,031 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **83,733,056 text tokens** for this entry from 06:31 to 09:53 UTC on 22 December 2026. Of the 83,507,488 input tokens, 82,687,156 were cached and 820,332 were uncached. Output accounted for 225,568 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 

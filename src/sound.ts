@@ -6,6 +6,7 @@ export class Soundscape {
   filter?: BiquadFilterNode;
   enabled = false;
   pitch = 110;
+  tuning = -1;
   async toggle(realm: number, layer: number) {
     if (!this.ctx) {
       const c = (this.ctx = new AudioContext());
@@ -50,7 +51,8 @@ export class Soundscape {
       }, 620);
   }
   change(realm: number, layer: number) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.tuning === 10 * realm + layer) return;
+    this.tuning = 10 * realm + layer;
     this.pitch = layer ? [97.999, 130.81, 82.407][realm]! : 73.416;
     this.filter!.frequency.setTargetAtTime([160, 610, 1010, 312, 252][layer]!, this.ctx.currentTime, 0.66);
     this.drones.forEach((v, i) =>

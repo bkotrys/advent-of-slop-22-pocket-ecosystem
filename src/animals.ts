@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, PI, V, stamp, texture, random, mix } from './material';
+import { simplify } from './detail';
+import { articulated } from './hinges';
 import { life } from './life';
 type P = [number, number, number];
 type Pose = (o: T.Object3D, t: number, walk: number, feeding: number) => void;
@@ -57,6 +59,17 @@ function patch(cols: number, rows: number, point: (u: number, v: number) => P) {
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setIndex(faces);
   geo.computeVertexNormals();
+  const normals = geo.attributes.normal!;
+  const n = new V();
+  for (let i = 0; i < normals.count; i++) {
+    n.fromBufferAttribute(normals, i);
+    if (n.lengthSq() < 0.001) {
+      const fallback = i <= cols ? i + cols + 1 : i - cols - 1;
+      n.fromBufferAttribute(normals, fallback);
+      if (n.lengthSq() < 0.001) n.set(0, 1, 0);
+      normals.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
   return geo;
 }
 function limb(points: P[], radii: number[], sides = 7, res = 10) {
@@ -98,6 +111,48 @@ function bake(g: T.Group) {
     if (gs.length > 1) gs.forEach((f) => f.dispose());
   }
 }
+// Fit each knee to two fixed lengths and the sampled footfall. A lateral
+// pole keeps the knee outside the body, even on a steep riverbank.
+function footSolver(hip: T.Object3D) {
+  const [index, side] = hip.userData.leg as [number, number];
+  const knee = hip.children.find((o) => o instanceof T.Group)!;
+  const foot = knee.children.find((o) => o instanceof T.Group)!;
+  const fore = index === 2 ? 1 : index === 0 ? -1 : 0.32;
+  const phase = index * PI + (side === 1 ? PI : 0);
+  const a = 0.478,
+    b = 0.684;
+  const down = new V(0, -1, 0),
+    d = new V(),
+    pole = new V(),
+    joint = new V(),
+    shin = new V();
+  const inv = new T.Quaternion();
+  return (cycle: number, amount: number, surface: (x: number, z: number) => number) => {
+    const step = cycle + phase;
+    const swing = amount * Math.max(0, Math.sin(step));
+    const dx = 0.258 * fore - 0.179 * amount * Math.cos(step),
+      dz = side * (0.379 - 0.042 * swing);
+    const y = surface(hip.position.x + dx, hip.position.z + dz) + 0.053 + 0.149 * swing;
+    d.set(dx, y - hip.position.y, dz);
+    const length = T.MathUtils.clamp(d.length(), b - a + 0.003, a + b - 0.002);
+    d.normalize();
+    const along = (length * length + a * a - b * b) / (2 * length);
+    pole
+      .set(fore * 0.676, 0.194, side)
+      .addScaledVector(d, -pole.dot(d))
+      .normalize();
+    joint
+      .copy(d)
+      .multiplyScalar(along)
+      .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)));
+    shin.copy(d).multiplyScalar(length).sub(joint).normalize();
+    hip.quaternion.setFromUnitVectors(down, joint.normalize());
+    inv.copy(hip.quaternion).invert();
+    knee.quaternion.setFromUnitVectors(down, shin.applyQuaternion(inv));
+    foot.quaternion.copy(knee.quaternion).invert().multiply(inv);
+  };
+}
+
 export function design(id: number) {
   const s = life[id]!,
     r = s.realm,
@@ -135,7 +190,7 @@ export function design(id: number) {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
-    float shellEdge=pow(1.0-abs(dot(normal,normalize(vViewPosition))),2.4);
+    float shellEdge=pow(max(0.,1.0-abs(dot(normal,normalize(vViewPosition)))),2.4);
     outgoingLight+=shellEdge*(vec3(.32)+diffuseColor.rgb);
     float caustic=texture2D(bumpMap,vBumpMapUv).g;
     outgoingLight+=vec3(.09,.31,.38)*caustic;
@@ -336,7 +391,62 @@ export function design(id: number) {
       o.rotation.y = 0.23 * Math.cos(t * 1.6);
     });
     carapace(head, 0.689, 0.189, 0.151, 0.063);
-    eye(head, 0.181, 0.036, 0.137, 0.036);
+    // The pair of compound eyes close in sequence. Two smaller light
+    // receptors under each brow stay open when the animal feeds.
+    for (const sign of [-1, 1]) {
+      const root = joint(head, [0.167, 0.051, 0.172 * sign], (o, t) => {
+        const blink = Math.pow(Math.max(0, Math.cos(t * 1.14 + 0.047 * sign)), 141);
+        o.scale.y = 1 - blink * 0.931;
+        o.rotation.z = -0.37;
+      });
+      oval(root, dark, [0, 0, 0], [0.12, 0.089, 0.073], skin, 23);
+      oval(root, '#03111b', [0.003, 0, 0.031 * sign], [0.103, 0.076, 0.064], skin, 26);
+      const iris = joint(root, [0.023, 0, 0.079 * sign], (o, t) => {
+        o.position.x = 0.019 + 0.011 * Math.tanh(3 * Math.sin(t * 1.41 + sign * 0.2));
+        o.position.y = 0.003 + 0.009 * Math.sin(t * 0.73);
+      });
+      const ring = patch(61, 5, (u, v) => {
+        const phi = u * TAU;
+        const radius = 0.48 + 0.49 * v + 0.061 * Math.cos(23 * phi);
+        return [
+          0.056 * radius * Math.cos(phi),
+          0.052 * radius * Math.sin(phi),
+          sign * (0.019 - 0.014 * radius ** 2),
+        ];
+      });
+      add(iris, ring, r === 2 ? '#f38b31' : r === 1 ? '#96cadb' : '#289588', [0, 0, 0], bright);
+      oval(iris, '#030612', [0.004, 0, 0.013 * sign], [0.018, 0.046, 0.017], skin, 19);
+      oval(iris, '#efffff', [0.021, 0.034, 0.024 * sign], [0.011, 0.006, 0.006], bright, 9);
+      oval(root, ivory, [0.01, 0, 0.027 * sign], [0.104, 0.081, 0.083], glass, 20);
+      for (let j = 0; j < 2; j++) {
+        oval(
+          head,
+          moonlight,
+          [-0.019 - j * 0.052, 0.053 + j * 0.031, 0.184 * sign],
+          [0.031, 0.02, 0.021],
+          bright,
+          12,
+        );
+        oval(head, dark, [-0.019 - j * 0.052, 0.053 + j * 0.031, 0.197 * sign], [0.017, 0.016, 0.017], skin, 12);
+      }
+      for (let j = 0; j < 7; j++) {
+        const x = 0.033 - 0.051 * j;
+        line(
+          neck,
+          ivory,
+          [
+            [0.317 + x, 0.559 - 0.045 * j, 0],
+            [0.332 + x, 0.516 - 0.041 * j, 0.174 * sign],
+            [0.231 + x, 0.474 - 0.057 * j, 0.221 * sign],
+            [0.154 + x, 0.534 - 0.064 * j, 0.216 * sign],
+          ],
+          [0.031, 0.056, 0.031, 0.002],
+          j % 3 ? shellMaterial : sail,
+          8,
+          7,
+        );
+      }
+    }
     for (const a of [-1, 1]) {
       // An arched resonator with a luminous living membrane stretched between its ribs.
       const fan = joint(head, [-0.021, 0.067, 0.067 * a], (o, t, _w, feed) => {
@@ -380,7 +490,7 @@ export function design(id: number) {
             fan,
             k % 4 === 0 ? ivory : dark,
             [edge(u, 0.06), edge(u, 0.51), edge(u, 0.9), edge(u, 1.19 + 0.062 * Math.cos(u * 54))],
-            [0.026, 0.018, 0.012, 0.001],
+            [0.021, 0.013, 0.008, 0.001],
             skin,
             5,
             7,
@@ -407,67 +517,115 @@ export function design(id: number) {
         );
         oval(feel, moonlight, tip, [0.011, 0.012, 0.011], bright, 7);
       }
+      // Two rigid segments and a separate foot. The final pose is solved
+      // against the height of the ground, after moving the body.
       for (let i = 0; i < 3; i++) {
-        const u = i - 1,
-          phase = (a > 0 ? 0 : PI) + i * PI,
-          forward = i === 2 ? 1 : -1;
-        const thigh = joint(root, [u * 0.436, 0.871, 0.119 * a], (o, _t, w) => {
-          o.rotation.z = 0.316 * Math.sin(w + phase);
-          o.rotation.y = a * 0.136 * Math.cos(w + phase);
-        });
-        const elbow: P = [forward * 0.168, -0.182, 0.341 * a];
+        const forward = i === 2 ? 1 : i === 0 ? -1 : 0.32;
+        const z = 0.194 * a;
+        const hip = joint(root, [(i - 1) * 0.422, 0.818, z], () => {});
+        hip.userData.leg = [i, a];
+        const elbow: P = [0, -0.478, 0];
         line(
-          thigh,
+          hip,
           ivory,
-          [[0, 0.047, 0], [forward * 0.091, 0.004, 0.206 * a], elbow],
-          [0.134, 0.124, 0.049],
+          [[0, 0.047, 0], [0.063 * forward, -0.19, 0.041 * a], [0.061 * forward, -0.32, 0.019 * a], elbow],
+          [0.145, 0.141, 0.09, 0.062],
           shellMaterial,
-          10,
-          9,
+          13,
+          16,
         );
-        const tibia = joint(thigh, elbow, (o, _t, w) => {
-          o.rotation.z = forward * 0.65 * Math.max(0, Math.sin(w + phase - 1.36));
-        });
-        line(
-          tibia,
-          ash,
-          [
-            [0, 0.018, 0],
-            [-forward * 0.126, -0.274, 0.055 * a],
-            [-forward * 0.071, -0.528, 0.096 * a],
-            [forward * 0.061, -0.683, 0.109 * a],
-          ],
-          [0.074, 0.042, 0.029, 0.031],
-          skin,
-          9,
-          11,
-        );
-        line(
-          tibia,
-          ash,
-          [
-            [0, 0.012, 0],
-            [0.037, 0.067, 0.071 * a],
-            [0.099, 0.123, 0.114 * a],
-          ],
-          [0.077, 0.041, 0.001],
-          skin,
-          7,
-          5,
-        );
-        for (let j = -1; j <= 1; j++) {
+        for (let j = 0; j < 4; j++) {
+          const t = j / 4;
+          const y = -0.131 - j * 0.072;
+          oval(
+            hip,
+            ash,
+            [forward * 0.051, y, 0.037 * a],
+            [0.142 - t * 0.061, 0.083, 0.145 - t * 0.061],
+            shellMaterial,
+            13,
+          ).rotation.z = forward * 0.39;
+          oval(hip, moonlight, [forward * 0.05, y, 0.177 * a - a * 0.058 * t], [0.031, 0.007, 0.023], bright, 9);
+        }
+        const shin = joint(hip, elbow, () => {});
+        oval(shin, dark, [0, 0, 0], [0.086, 0.072, 0.077], shellMaterial, 15);
+        for (let j = 0; j < 3; j++) {
+          const p = -0.021 * j;
           line(
-            tibia,
+            shin,
             ash,
             [
-              [0.061 * forward, -0.654, 0.111 * a],
-              [0.098 * forward, -0.688, 0.113 * a + 0.034 * j],
-              [0.221 * forward, -0.696, 0.106 * a + 0.076 * j],
+              [0.07, p, 0.041 * a],
+              [0.014, p + 0.017, 0.079 * a],
+              [-0.061, p + 0.039, 0.079 * a],
+              [-0.103, p + 0.116, 0.083 * a],
             ],
-            [0.024, 0.016, 0.001],
-            skin,
-            5,
-            5,
+            [0.015, 0.026, 0.018, 0.002],
+            j === 1 ? skin : shellMaterial,
+            7,
+            9,
+          );
+        }
+        line(
+          shin,
+          ash,
+          [
+            [0, 0.024, 0],
+            [-forward * 0.081, -0.218, 0.031 * a],
+            [-forward * 0.041, -0.482, 0.017 * a],
+            [0, -0.684, 0],
+          ],
+          [0.065, 0.079, 0.049, 0.026],
+          shellMaterial,
+          11,
+          15,
+        );
+        for (let j = 0; j < 6; j++) {
+          const t = j / 6,
+            y = -0.099 - t * 0.49;
+          line(
+            shin,
+            ash,
+            [
+              [-forward * 0.057, y, 0.051 * a],
+              [-forward * 0.111, y - 0.028, 0.09 * a],
+              [-forward * (0.174 - 0.046 * t), y + 0.061, 0.125 * a],
+            ],
+            [0.038, 0.022, 0.002],
+            j % 3 ? shellMaterial : sail,
+            6,
+            6,
+          );
+        }
+        const toes = joint(shin, [0, -0.684, 0], () => {});
+        oval(toes, ivory, [0.037, -0.017, 0], [0.093, 0.043, 0.071], shellMaterial, 13);
+        for (let j = -1; j <= 1; j++) {
+          line(
+            toes,
+            ash,
+            [
+              [0.011, 0.013, 0],
+              [0.118, 0.014, 0.078 * j],
+              [0.173, -0.007, 0.106 * j],
+              [0.205, -0.056, 0.144 * j],
+            ],
+            [0.036, 0.031, 0.023, 0.003],
+            shellMaterial,
+            8,
+            7,
+          );
+          line(
+            toes,
+            accent,
+            [
+              [0.143, 0.007, 0.096 * j],
+              [0.182, -0.006, 0.113 * j],
+              [0.212, -0.058, 0.145 * j],
+            ],
+            [0.016, 0.01, 0.001],
+            sail,
+            6,
+            4,
           );
         }
       }
@@ -1564,6 +1722,9 @@ export function design(id: number) {
     if (resting) return resting;
     const pose = root.clone();
     motions.forEach((fn, i) => fn(pose.getObjectByName('move' + i)!, 1.21, 0.55, 0));
+    pose.traverse((o) => {
+      if (o.userData.leg) footSolver(o)(0, 0, () => 0);
+    });
     pose.updateMatrixWorld(true);
     resting = new T.Group();
     pose.traverse((obj) => {
@@ -1572,17 +1733,28 @@ export function design(id: number) {
       resting!.add(new T.Mesh(geom, obj.material));
     });
     bake(resting);
+    for (const obj of resting.children)
+      if (obj instanceof T.Mesh) {
+        const full = obj.geometry;
+        obj.geometry = simplify(full, 18);
+        full.dispose();
+      }
     return resting;
   }
+  const rig = articulated(root);
   return (far = false) => {
-    const close = root.clone();
+    const close = rig();
     const group = new T.Group();
     const compact = far ? distant().clone() : undefined;
     group.add(close);
     if (compact) group.add(compact);
     const bones = motions.map((_fn, i) => close.getObjectByName('move' + i)!);
+    const stance = bones.filter((o) => o.userData.leg).map(footSolver);
     return {
       group,
+      step: (walk: number, amount: number, ground: (x: number, z: number) => number) => {
+        for (const adjust of stance) adjust(walk, amount, ground);
+      },
       pose: (t: number, walk: number, feeding = 0, remote = false) => {
         if (compact) {
           compact.visible = remote;

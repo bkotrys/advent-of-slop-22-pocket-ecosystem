@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { PI, TAU, V, damp, mix } from './material';
+import { PI, TAU, V, damp, mix, ease } from './material';
 import { boundary, height } from './wilderness';
 import { clamp } from './ecology';
+import { skirt, type Block } from './travel';
 const { sin, cos, hypot } = Math;
 
 export type Coordinate = { x: number; z: number; yaw: number; look: number; above: number };
@@ -19,24 +20,9 @@ export const moveKeys = new Set([
   'q',
   'shift',
 ]);
-export const origin: Coordinate = { x: 0, z: 9, yaw: 0, look: -0.044, above: 0 };
-export const route = (x: number, z: number, r: number) => {
-  if (x > boundary) return (r + 1) % 3;
-  if (x < -boundary) return (r + 2) % 3;
-  if (z > boundary) return (r + 2) % 3;
-  if (z < -boundary) return (r + 1) % 3;
-  return -1;
-};
-export function arrival(loc: Coordinate): Coordinate {
-  const { x, z } = loc;
-  const edge = boundary - 4;
-  return {
-    ...loc,
-    x: Math.abs(x) > boundary ? -Math.sign(x) * edge : x,
-    z: Math.abs(z) > boundary ? -Math.sign(z) * edge : z,
-  };
-}
+export const origin: Coordinate = { x: 0.37, z: 8.67, yaw: -0.031, look: 0.008, above: 0 };
 export class Pilot {
+  solids: Block[] = [];
   pos = new V(0, 2.1, 9);
   velocity = new V();
   destination?: T.Vector3;
@@ -47,14 +33,13 @@ export class Pilot {
   above = 0;
   walking = 0;
   stride = 0;
-  fluid: boolean;
-  camera = new T.PerspectiveCamera(61, 1, 0.041, 290);
+  sky = 0;
+  lift = 0;
+  inclination = 0.826;
+  camera = new T.PerspectiveCamera(61, 1, 0.041, 690);
   keys = new Set<string>();
   stick = new T.Vector2();
   calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  constructor(fluid: boolean) {
-    this.fluid = fluid;
-  }
   get location(): Coordinate {
     return { x: this.pos.x, z: this.pos.z, look: this.look, yaw: this.yaw, above: this.above };
   }
@@ -62,7 +47,8 @@ export class Pilot {
     this.targetYaw = this.yaw = loc.yaw;
     this.targetLook = this.look = loc.look;
     this.above = loc.above;
-    this.pos.set(loc.x, (this.fluid ? 2 : height(loc.x, loc.z) + 1.97) + loc.above, loc.z);
+    this.lift = this.sky = 0;
+    this.pos.set(loc.x, height(loc.x, loc.z) + 1.97 + loc.above, loc.z);
     this.stop();
   }
   stop() {
@@ -72,8 +58,9 @@ export class Pilot {
     this.velocity.set(0, 0, 0);
   }
   drag(dx: number, dy: number) {
+    if (this.sky > 0.2) this.inclination = clamp(this.inclination + dy * 0.004, 0.19, 1.42);
     this.targetYaw -= dx * this.camera.fov * 0.000079;
-    this.targetLook = clamp(this.targetLook + dy * this.camera.fov * 0.000075, -1.34, 1.42);
+    if (this.sky <= 0.2) this.targetLook = clamp(this.targetLook + dy * this.camera.fov * 0.000075, -1.34, 1.42);
   }
   face(p: T.Vector3) {
     const dx = p.x - this.pos.x,
@@ -84,22 +71,31 @@ export class Pilot {
   }
   point(x: number, y: number, w: number, h: number) {
     const v = new V((x / w) * 2 - 1, (-y / h) * 2 + 1, 0.18).unproject(this.camera);
-    const p = this.pos,
+    const p = this.camera.position,
       dir = v.sub(this.camera.position).normalize(),
       q = new V();
     let dist = 0;
-    for (; dist < 38; dist += 0.19) {
+    for (; dist < (this.sky > 0.01 ? 590 : 38); dist += this.sky > 0.01 ? 0.45 : 0.19) {
       q.copy(p).addScaledVector(dir, dist);
-      if (this.fluid ? dist > 13 : q.y < height(q.x, q.z) + 0.1) break;
+      if (q.y < height(q.x, q.z) + 0.1) break;
     }
-    if (dist > 34) q.copy(p).addScaledVector(dir, 13);
+    if (dist > 34 && this.sky < 0.01) q.copy(p).addScaledVector(dir, 13);
+    if (this.sky > 0.01) {
+      this.lift = 0;
+      this.above = 0;
+      this.targetLook = -0.087;
+    }
+    const distance = hypot(q.x, q.z);
+    if (distance > boundary) q.multiplyScalar(boundary / distance);
+    q.y = Math.max(-0.32, height(q.x, q.z)) + 1.97 + this.above;
+    skirt(q, this.solids, boundary);
     this.destination = q;
     return q;
   }
   update(
     dt: number,
     zoom: number,
-    descent: number,
+
     w: number,
     h: number,
     target: T.Vector3 | undefined,
@@ -121,9 +117,9 @@ export class Pilot {
       dx = (sin(this.yaw) * f + cos(this.yaw) * s) * m;
       dz = (-cos(this.yaw) * f + sin(this.yaw) * s) * m;
       this.above = clamp(
-        this.above + (up + (this.fluid || this.above > 0.81 ? sin(this.look) * f * 0.66 : 0)) * dt * speed,
-        -(this.fluid ? 8 : 0),
-        this.fluid ? 14 : 23,
+        this.above + (up + (this.above > 0.81 ? sin(this.look) * f * 0.66 : 0)) * dt * speed,
+        0,
+        26,
       );
     } else if (target || this.destination) {
       const point = target ?? this.destination!;
@@ -133,21 +129,22 @@ export class Pilot {
       const dist = target ? reach : 0.14;
       if (target) {
         this.face(point);
-        const y = this.fluid ? point.y - 2 : Math.max(0, point.y - height(point.x, point.z) - 2.34);
+        const y = Math.max(0, point.y - height(point.x, point.z) - 2.34);
         this.above = damp(this.above, y, dt, 1.94);
       }
       if (d > dist) {
-        const pace = Math.min(target ? 10.3 : 8.6, (d - dist) * 2.5);
+        const pace = Math.min(target ? 10.3 : 8.6 + 79 * this.sky, (d - dist) * (2.5 + 5 * this.sky));
         dx = (x / d) * pace;
         dz = (z / d) * pace;
-        if (!target) this.targetYaw = this.yaw + wrap(Math.atan2(x, -z) - this.yaw);
+        if (!target && d > 1.3 && this.sky < 0.41) this.targetYaw = this.yaw + wrap(Math.atan2(x, -z) - this.yaw);
       } else if (!target) this.destination = undefined;
     }
     this.velocity.x = damp(this.velocity.x, dx, dt, 10);
     this.velocity.z = damp(this.velocity.z, dz, dt, 10);
-    p.x += dt * this.velocity.x;
-    p.z += dt * this.velocity.z;
-    const ground = this.fluid ? 2 : Math.max(-0.32, height(p.x, p.z)) + 1.97;
+    p.x = clamp(p.x + dt * this.velocity.x, -boundary, boundary);
+    p.z = clamp(p.z + dt * this.velocity.z, -boundary, boundary);
+    skirt(p, this.solids, boundary);
+    const ground = Math.max(-0.32, height(p.x, p.z)) + 1.97;
     p.y = damp(p.y, ground + this.above, dt, 9.56);
     this.yaw = damp(this.yaw, this.targetYaw, dt, target ? 4.7 : 14);
     this.look = damp(this.look, this.targetLook, dt, target ? 4.71 : 14);
@@ -155,22 +152,21 @@ export class Pilot {
     this.stride += this.walking * dt * 1.52;
     const camera = this.camera;
     camera.aspect = w / h;
-    const base = w < h ? 74 : 61;
-    camera.fov = mix(base, 25, zoom) + clamp(this.walking - 6, 0, 6) * 0.8 + Math.abs(descent) * 13;
+    const base = w < h ? 72 : 54;
+    camera.fov = mix(base, 25, zoom) + clamp(this.walking - 6, 0, 6) * 0.8;
     camera.position.copy(p);
-    const bounce = this.calm ? 0 : this.above > 0.4 || this.fluid ? 0.014 : 0.036;
+    const bounce = this.calm ? 0 : this.above > 0.4 ? 0.014 : 0.036;
     camera.position.y += bounce * Math.sin(this.stride) * clamp(this.walking / 3);
-    let tilt = this.look;
-    if (descent < 0) {
-      const a = -descent;
-      camera.position.y += a * a * (this.fluid ? 12 : 38);
-      camera.position.z += a * 6 * cos(this.yaw);
-      camera.position.x -= a * 6 * sin(this.yaw);
-      tilt = mix(tilt, -1.21, a);
-    } else if (descent > 0) {
-      const goal = target?.clone() ?? new V(p.x + sin(this.yaw) * 3, p.y - 0.75, p.z - cos(this.yaw) * 3);
-      camera.position.lerp(goal, descent * 0.958);
-      camera.fov = mix(camera.fov, 19, descent);
+    this.sky = damp(this.sky, this.lift, dt, 3.8);
+    const high = ease(this.sky);
+    const tilt = mix(this.look, -this.inclination, high);
+    if (high > 0.00001) {
+      const adjusted = 1 / Math.min(1, (camera.aspect * Math.tan((camera.fov * PI) / 360)) / 0.54);
+      const distance = 181 * adjusted;
+      const arm = distance * cos(this.inclination);
+      const from = new V(-sin(this.yaw) * arm, 5 + distance * sin(this.inclination), cos(this.yaw) * arm);
+      camera.position.lerp(from, high);
+      camera.position.y += Math.sin(high * PI) * 17.4;
     }
     camera.rotation.set(tilt, -this.yaw, clamp(-this.velocity.x * 0.002, -0.04, 0.04), 'YXZ');
     camera.updateProjectionMatrix();
