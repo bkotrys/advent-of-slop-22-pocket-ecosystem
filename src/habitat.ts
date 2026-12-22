@@ -6,7 +6,7 @@ import { wilderness, height, boundary } from './wilderness';
 import { gather } from './detail';
 import { Pilot, origin } from './navigation';
 import { school } from './migration';
-import { Territory, type Actor } from './territory';
+import { Territory, visitor, type Actor } from './territory';
 import { Colony } from './symbiosis';
 import { scout } from './scout';
 import { approach, shoulderArc } from './travel';
@@ -24,6 +24,7 @@ export class Habitat {
   cull = gather(this.world.group);
   swarm = school(0, 1);
   scout = scout();
+  courier = visitor({ group: this.scout.group, pose: () => {}, step: () => {} }, 6, 5, 0.143);
   focus?: Actor;
   guide?: Actor;
   picked?: Actor;
@@ -54,6 +55,10 @@ export class Habitat {
     this.scene.environmentIntensity = 0.41;
     this.scene.background = new T.Color('#153a4a');
     this.scene.add(this.world.group, this.swarm.mesh, this.waypoint, this.lantern, this.scout.cloud);
+    this.scene.traverse((o) => {
+      if (o instanceof T.Light) o.layers.enable(1);
+    });
+    this.camera.layers.enable(1);
     this.pilot.solids = this.world.obstacles;
     this.pilot.restore(origin);
     this.ensure(0);
@@ -86,7 +91,10 @@ export class Habitat {
     return this.populate(1, false) && this.populate(2, false);
   }
   get actors() {
-    return Array.from(this.ranges.values()).flatMap((q) => q.actors);
+    const actors = Array.from(this.ranges.values()).flatMap((q) => q.actors);
+    for (const q of this.ranges.values()) if (q.visitor?.alive) actors.push(q.visitor);
+    if (this.courier.alive) actors.push(this.courier);
+    return actors;
   }
   get immersed() {
     return this.boarding || this.skin > 0;
@@ -125,7 +133,8 @@ export class Habitat {
           : this.actors
               .filter((a) => a.alive && a.back)
               .sort((a, b) => {
-                const score = (actor: Actor) => actor.distance + (actor.group.visible ? 0 : 12);
+                const score = (actor: Actor) =>
+                  actor.distance + (actor.group.visible ? 0 : 12) + (actor.role === 1 ? 0 : 4);
                 return score(a) - score(b);
               })[0];
     if (!host?.back) return;
@@ -171,6 +180,16 @@ export class Habitat {
     const cam = this.camera;
     if (this.scout.cloud.visible) {
       const host = this.ranges.get(0)!.actors.find((a) => a.id === 1 && a.index === 0)!;
+      const insect = this.scout.group.position.clone();
+      const depth = -insect.clone().applyMatrix4(cam.matrixWorldInverse).z;
+      insect.project(cam);
+      if (
+        this.courier.alive &&
+        depth > 0.08 &&
+        hypot((0.5 + 0.5 * insect.x) * innerWidth - x, (0.5 - 0.5 * insect.y) * innerHeight - y) <
+          Math.max(9, (0.044 * innerHeight * cam.projectionMatrix.elements[5]!) / depth)
+      )
+        return this.courier;
       if (host.group.visible && host.distance < 9) {
         const head = host.group.getObjectByName('move2')!;
         // The eyes project well outside the torso silhouette in the opening.
@@ -253,7 +272,8 @@ export class Habitat {
     }
     cam.position.copy(eye);
     cam.quaternion.copy(aim);
-    cam.near = mix(0.041, 0.0021, ease(clamp(this.skin * 1.78)));
+    const scale = back.getWorldScale(new V()).x;
+    cam.near = mix(0.041, Math.min(0.0021, scale * 0.077), ease(clamp(this.skin * 1.78)));
     cam.fov = mix(cam.fov, w < h ? 64 : 53, ratio);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
@@ -272,6 +292,7 @@ export class Habitat {
     this.skin = approach(this.skin, this.boarding, dt, this.pilot.calm);
     if (previousSkin > 0 && this.skin === 0) {
       this.colony!.root.visible = false;
+      this.colony!.detach();
       const dew = this.riding!.back!.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial>;
       dew.material.opacity = 0.77;
       this.riding = undefined;
@@ -292,7 +313,17 @@ export class Habitat {
       if (range.realm === 0) this.swarm.frame(t, step, e.nutrient(0, 1), top, range.order, range.stream.food(t));
     }
     const hero = this.ranges.get(0)!.actors.find((q) => q.id === 1 && !q.index)!;
-    this.scout.frame(t, hero.group.getObjectByName('move2')!, hero.back!, this.skin, hero.distance);
+    this.scout.frame(
+      t,
+      hero.group.getObjectByName('move2')!,
+      hero.back!,
+      this.skin,
+      hero.distance,
+      this.guide === this.courier,
+    );
+    this.courier.alive = this.scout.cloud.visible;
+    this.courier.origin.copy(this.scout.group.position);
+    this.courier.distance = this.pilot.pos.distanceTo(this.courier.origin);
     this.pilot.watch(t, w, h);
     this.order = this.ranges.get(this.realm)?.order ?? 0;
     if (this.guide && !this.guide.alive) this.release();
@@ -305,7 +336,7 @@ export class Habitat {
       let best = 0;
       for (const range of this.ranges.values())
         for (const host of range.actors) {
-          if (!host.back || host.distance > 8 || !host.group.visible || (this.guide && this.guide !== host))
+          if (host.role !== 1 || host.distance > 8 || !host.group.visible || (this.guide && this.guide !== host))
             continue;
           const face = host.group.getObjectByName('move2')!;
           // Focus on the eye on this side of the head, also when the animal's
@@ -331,8 +362,9 @@ export class Habitat {
     if (this.colony && this.skin > 0.19) {
       this.lantern.position.copy(this.colony.beacon);
       this.colony.root.localToWorld(this.lantern.position);
-      this.lantern.distance = 0.637;
-      this.lantern.intensity = (gift ? 0.041 : 0.018) * this.skin;
+      const ratio = this.colony.root.getWorldScale(new V()).x / 0.04104;
+      this.lantern.distance = 0.637 * ratio;
+      this.lantern.intensity = (gift ? 0.041 : 0.018) * this.skin * ratio * ratio;
     } else {
       this.lantern.distance = 7;
       this.lantern.intensity = visitor?.visible ? 15 * this.order : 0;

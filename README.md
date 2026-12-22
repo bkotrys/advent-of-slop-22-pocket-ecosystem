@@ -2,7 +2,7 @@
 
 [Explore Vaelis](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/) · [Advent of AI Slop, day 22](https://advent-of-slop.quesma.com/)
 
-Vaelis is a miniature island suspended in a thin atmosphere. An amber-winged visitor lands on a grazer’s nose. Follow the trail of pollen to a colony living in the folds of its back.
+Vaelis is a miniature island suspended in a thin atmosphere. An amber-winged visitor lands on a grazer’s nose. Follow its pollen trail into the folds of a living back. Even the visitor has a world of its own.
 
 | To explore | Use |
 | --- | --- |
@@ -10,17 +10,19 @@ Vaelis is a miniature island suspended in a thin atmosphere. An amber-winged vis
 | Move | Tap the ground, hold to walk ahead, or use WASD and the arrow keys |
 | Fly | E to rise, Q to descend, Shift to hurry |
 | Follow a creature | Tap a distant animal. Drag to let go |
-| Reach the skin | Tap a nearby grazer, tap a distant one twice, zoom in on it, or press Enter |
-| Explore a colony | Tap the skin to travel, tap a symbiont to follow, drag to orbit and pinch or scroll to zoom |
+| Reach the skin | Tap a nearby host, tap a distant host again after the camera follows it, zoom in, or press Enter |
+| Explore a colony | Tap the skin to travel or a small resident to follow. Drag to orbit. Shift-drag, slide two fingers or use WASD to pan. Pinch or scroll to zoom |
 | Leave the colony | Scroll or pinch out, double-tap, press Escape or Enter, or right-click |
 | Visit another region | Walk towards the crystals or the embers. Scroll out for a view of the island, drag to turn it and tap a landing spot |
 | Return to the clearing | C |
 | Pause time | Space |
 | Sound | M to toggle. Starts silent |
 
-Look for the amber fans of the forest grazers, the branching gills of the herd under the ice arches and the spiral horns by the hot springs. Small glints on their backs mark the nurseries.
+Look for the amber fans of the forest grazers, the branching gills of the herd under the ice arches and the spiral horns by the hot springs. Small glints on their backs mark the nurseries. Every selectable host on the island carries a colony. Across the three regions, 69 surface organisms, three visiting gods and the opening courier have 73 possible landing sites. Population and the visiting cycle determine which are present at any moment.
 
-The three regions each support four large species and twelve symbionts. Each set of four has a producer, a grazer, a hunter and a warden. Approach the river to startle a shoal. Tap a creature to scatter pollen or touch the grazer’s skin to send a pulse through its colony. Watch the follicles between its scales release spores as the wave reaches them. Nutrients move up the food web.
+A blossom collects nectar under its petals. A hunter carries a narrow stream beneath hollow ribs. A warden shelters its young behind a crest, and a god carries a crown of orbiting eggs. Inside each colony are nine nurseries, each with four producers, five grazers, two hunters and a warden. A further 164 larvae swim the current. A pulse from a tap makes them scatter. The 108 residents are drawn from the twelve symbiont species of that region and share its population model. At this scale you can track the residents and approach their nests.
+
+The three regions each support four large species and twelve symbionts. Each set of four has a producer, a grazer, a hunter and a warden. Approach the river to startle a shoal. Tap a creature to scatter pollen or touch a host’s skin to send a pulse through its colony. Watch the follicles between its scales release spores as the wave reaches them. Nutrients move up the food web.
 
 Each god commands a high sovereign who relays orders to the other wardens. Watch the light move through the herd when they appear. Discover a surface creature and members of all three tiny communities in one region to attract a longer visit. With enough favor the god bestows a gift for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation.
 
@@ -28,9 +30,9 @@ One local day takes five seconds. The simulation pauses in a hidden tab. The bro
 
 ## How it was made
 
-Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera follows an arc around the shoulder and lands on a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
+Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera follows an arc around the shoulder and lands on a patch of skin attached to the moving skeleton. Each of six host anatomies has a distinct channel and relief. A reproducible seed varies the vegetation and placement of the food web by individual. Root locations use the triangles of the rendered surface. Two depth passes let the camera resolve the pollen carried by a tiny airborne courier. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **132,021,733 text tokens** for this entry from 06:31 to 11:35 UTC on 22 December 2026. Of the 131,723,167 input tokens, 130,592,286 were cached and 1,130,881 were uncached. Output accounted for 298,566 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **150,096,555 text tokens** for this entry from 06:31 to 12:28 UTC on 22 December 2026. Of the 149,755,578 input tokens, 148,409,091 were cached and 1,346,487 were uncached. Output accounted for 340,977 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 

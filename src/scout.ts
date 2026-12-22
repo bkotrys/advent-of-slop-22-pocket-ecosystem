@@ -100,8 +100,8 @@ export function scout() {
     home = new V(),
     end = new V(),
     wingtip = new V();
-  function frame(t: number, head: T.Object3D, back: T.Object3D, skin: number, distance: number) {
-    cloud.visible = distance < 13 && skin < 0.51;
+  function frame(t: number, head: T.Object3D, back: T.Object3D, skin: number, distance: number, follow = false) {
+    cloud.visible = follow || (distance < 13 && skin < 0.51);
     if (!cloud.visible) return;
     const clock = t % 23;
     head.localToWorld(nose.set(0.432, 0.183, 0));

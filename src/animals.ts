@@ -168,7 +168,32 @@ export function design(id: number) {
     metalness: r === 1 ? 0.33 : 0.18,
     roughness: 0.43,
   });
-  const bright = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+  // The organisms on the skin have pigment cells under a wet outer lens.
+  // Leave the large-scale beacons legible over longer distances.
+  const bright =
+    s.layer === 1
+      ? new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+      : new T.MeshStandardMaterial({
+          vertexColors: true,
+          side: T.DoubleSide,
+          roughness: 0.245,
+          metalness: 0.26,
+          bumpMap: texture('velvet'),
+          bumpScale: 0.00125,
+        });
+  if (s.layer > 1)
+    bright.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+       float facing=abs(dot(normal,normalize(vViewPosition)));
+       float cell=texture2D(bumpMap,vBumpMapUv).g;
+       outgoingLight*=.36+.19*facing;
+       outgoingLight+=diffuseColor.rgb*(.138+.64*facing*facing+cell*.97);
+       #include <opaque_fragment>
+     `,
+      );
+    };
   const glass = new T.MeshPhysicalMaterial({
     vertexColors: true,
     side: T.DoubleSide,
@@ -1015,6 +1040,22 @@ export function design(id: number) {
       o.rotation.y = 0.218 * Math.cos(t * 0.32);
       o.scale.y = 1 + 0.082 * Math.cos(t * 2.35);
     });
+    // The ovary carries the miniature garden above the petal bases.
+    line(
+      flower,
+      ash,
+      [
+        [0, 0, 0],
+        [0.04, 0.24, 0],
+        [0, 0.46, 0],
+        [0, 0.54, 0],
+      ],
+      [0.109, 0.064, 0.14, 0.212],
+      shellMaterial,
+      15,
+      14,
+    );
+    oval(flower, ivory, [0, 0.519, 0], [0.29, 0.109, 0.18], shellMaterial, 22);
     const petals = r === 1 ? 10 : 17;
     for (let i = 0; i < petals; i++) {
       const theta = i * 2.399,
@@ -1158,7 +1199,7 @@ export function design(id: number) {
       for (let i = 0; i < 23; i++) {
         const a = i * 2.399,
           rad = 0.376 * Math.sqrt(i / 23),
-          x = rad * Math.cos(a),
+          x = rad * Math.cos(a) - 0.194,
           z = rad * 0.62 * Math.sin(a);
         const y = 0.819 - rad * 1.33 + rng() * 0.146;
         line(

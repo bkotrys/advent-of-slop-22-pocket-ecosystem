@@ -33,9 +33,38 @@ export type Actor = Model & {
   stride: number;
 };
 
+// A visitor remains a valid camera anchor while the player is following it.
+export function visitor(model: Model, id: number, role: number, scale: number): Actor {
+  const actor: Actor = {
+    ...model,
+    id,
+    role,
+    scale,
+    index: 0,
+    origin: new V(),
+    home: new V(),
+    screen: new V(),
+    phase: 0,
+    alive: false,
+    span: 0,
+    walk: 0,
+    shadow: new T.Mesh(),
+    drift: new V(),
+    state: 'Visiting',
+    first: false,
+    hover: 0,
+    height: 0,
+    distance: Infinity,
+    scared: 0,
+    stride: 0,
+    back: mount(model.group, life[id]!.realm, role, 0),
+  };
+  return actor;
+}
+
 export class Territory {
   actors: Actor[] = [];
-  visitor?: Model;
+  visitor?: Actor;
   guide?: Actor;
   order = 0;
   macro = false;
@@ -160,7 +189,7 @@ export class Territory {
         });
         shadow.scale.set(scale * 2.41, 1, scale * 1.53);
         this.actors.push(actor);
-        if (j === 1) actor.back = mount(actor.group, r);
+        actor.back = mount(actor.group, r, j, k);
         yield;
       }
     }
@@ -172,9 +201,10 @@ export class Territory {
   private blessing(t: number, dt: number, blessed: boolean) {
     const phase = (t + this.realm * 21) % 67;
     const eclipse = clamp(Math.min((phase - 8) / 4, (31 - phase) / 5));
-    const visit = blessed ? 1 : eclipse * 0.83;
+    const held = this.visitor !== undefined && this.guide === this.visitor;
+    const visit = blessed || held ? 1 : eclipse * 0.83;
     if (visit > 0 && !this.visitor) {
-      this.visitor = design(deity(this.realm))();
+      this.visitor = visitor(design(deity(this.realm))(), deity(this.realm), 4, 3.64);
       this.visitor.group.position.set(this.offset, 15, -18);
       const aura = new T.Sprite(
         new T.SpriteMaterial({
@@ -204,6 +234,11 @@ export class Territory {
     god.position.z = damp(god.position.z, -20.71 + 8.41 * reach + 1.116 * cos(0.37 * t), dt, 1.41);
     god.rotation.y = Math.atan2(this.pilot.pos.x - god.position.x, this.pilot.pos.z - god.position.z);
     this.visitor.pose(t, 0);
+    this.visitor.origin.copy(god.position);
+    this.visitor.distance = this.pilot.pos.distanceTo(god.position);
+    this.visitor.alive = god.visible && (this.arrival > 0.29 || held);
+    this.visitor.back!.visible = held || this.visitor.distance < 27;
+    this.visitor.scale = god.scale.x;
   }
   private move(a: Actor, t: number, dt: number, e: Ecology, speed: number, blessed: boolean) {
     const j = a.role,

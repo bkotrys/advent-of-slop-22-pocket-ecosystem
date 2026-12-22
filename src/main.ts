@@ -7,6 +7,7 @@ import { Ecology, clamp, daySeconds, recordKey, usual } from './ecology';
 import { moveKeys } from './navigation';
 import { damp, visibleTexturesReady } from './material';
 import { Soundscape } from './sound';
+import { nearColony, farColony } from './skinland';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
@@ -79,8 +80,12 @@ function magnify(amount: number, x: number, y: number) {
         return;
       }
       const c = site.colony!;
-      c.toRange = Math.max(2.83, c.toRange * Math.exp(-amount * 0.98));
-      if (c.toRange > 14.4) back();
+      if (amount > 0 && c.toRange > 10 && !c.target && !pair) c.pick(x, y, innerWidth, innerHeight, true);
+      c.toRange = Math.max(nearColony, c.toRange * Math.exp(-amount * 0.98));
+      if (c.toRange > farColony) {
+        c.toRange = farColony;
+        back();
+      }
       return;
     }
     if (site.pilot.lift > 0) {
@@ -133,7 +138,7 @@ function tap(x: number, y: number, double: boolean) {
     }
     const a = site.nearest(x, y, true);
     if (a) {
-      if (a.back && (a === site.guide || double || a.distance < a.scale * 4.92)) {
+      if (a.back && (a === site.guide || a === site.courier || double || a.distance < a.scale * 4.92)) {
         site.enter(e, a);
         goal = 0;
         return;
@@ -212,11 +217,14 @@ canvas.onpointermove = (ev) => {
   if (pair) {
     if (fingers.size === 2 && r > 12) {
       const [a, b] = [...fingers.values()];
+      if (site instanceof Habitat && site.onboard && Math.hypot(dx, dy) > 0)
+        site.colony!.pan(dx / 2, dy / 2, innerHeight);
       magnify(Math.log(spread() / r) * 1.31, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2);
     }
   } else if (moving || Math.hypot(x - p.x0, y - p.y0) > 4) {
     moving = true;
-    if (site instanceof Habitat) site.drag(dx, dy);
+    if (site instanceof Habitat && site.onboard && ev.shiftKey) site.colony!.pan(dx, dy, innerHeight);
+    else if (site instanceof Habitat) site.drag(dx, dy);
     else site.drag(dx);
   }
 };

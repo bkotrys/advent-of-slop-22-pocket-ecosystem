@@ -1,28 +1,39 @@
 import * as T from 'three';
 import { base, life, houses } from './life';
 import { clamp, type Ecology } from './ecology';
-import { V, PI, TAU, soft, random, texture, damp } from './material';
+import { V, PI, TAU, soft, random, texture, damp, dispose } from './material';
 import { design, type Model } from './animals';
 import { follicles } from './nursery';
 
+import { habitat, type HostSite } from './hosts';
+import {
+  bands,
+  segments,
+  sweep,
+  terrains,
+  radiusX,
+  radiusZ,
+  nests,
+  brood,
+  feeding,
+  constrain,
+  nearColony,
+  farColony,
+} from './skinland';
+import { delta } from './delta';
+
 const { cos, sin, hypot } = Math;
-export const unit = 0.024;
-export const radiusX = 25,
-  radiusZ = 13.92;
-export function shellAt(x: number, z: number) {
-  const u = x / radiusX,
-    v = z / radiusZ;
-  const h = Math.sqrt(Math.max(0, 1 - u * u - v * v));
-  const grooves =
-    0.071 * sin(2.4 * x + z * 0.66) + 0.058 * cos(0.71 * x + 0.49 * z) + 0.116 * sin(3.21 * z - x * 0.191);
-  const dorsal = 0.61 * cos(0.75 * x + 1.96 * u + 0.63 * v ** 2) * (0.51 + 0.49 * sin(0.861 * z));
-  return 3.64 + h * (14.98 + grooves + dorsal);
-}
-function shield(realm: number) {
-  const mesh = new T.SphereGeometry(1, 94, 58, 0, TAU, 0, PI * 0.56);
+const shields = new Map<number, T.SphereGeometry>();
+function relief(slices: number, role: number) {
+  const { shellAt, bank } = terrains[role]!;
+  const key = slices * 10 + role;
+  const cached = shields.get(key);
+  if (cached) return cached;
+  const mesh = new T.SphereGeometry(1, slices, bands(slices), 0, TAU, 0, sweep);
   const pos = mesh.attributes.position!,
     uv = mesh.attributes.uv!;
-  const color: number[] = [];
+  const color: number[] = [],
+    shore: number[] = [];
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) * radiusX,
       z = pos.getZ(i) * radiusZ;
@@ -34,18 +45,26 @@ function shield(realm: number) {
     const stretch = theta < 1e-6 ? 1 : theta / sin(theta);
     uv.setXY(i, ((0.5 + 0.5 * stretch) * x) / 18 + 0.5, (stretch * z) / 18 + 0.5);
     const shade = (0.53 + 0.67 * Math.max(h, 0)) * (0.92 + 0.113 * cos(0.75 * x + 0.3 * z));
-    const tint = new T.Color(realm === 2 ? 0xff9273 : realm === 1 ? 0xc2dcff : 0xffffff);
-    color.push(tint.r * shade, tint.g * shade, tint.b * shade);
+    color.push(shade, shade, shade);
+    shore.push(bank(x, z));
   }
   mesh.setAttribute('color', new T.Float32BufferAttribute(color, 3));
+  mesh.setAttribute('shore', new T.Float32BufferAttribute(shore, 1));
   mesh.computeVertexNormals();
+  shields.set(key, mesh);
+  return mesh;
+}
+function shield(site: HostSite) {
+  const { realm } = site;
+  const mesh = relief(96, site.role);
   const map = texture('dermis');
   map.wrapS = map.wrapT = T.MirroredRepeatWrapping;
   map.anisotropy = 8;
   const mat = new T.MeshPhysicalMaterial({
     map,
+    color: realm === 2 ? 0xff9273 : realm === 1 ? 0xc2dcff : 0xffffff,
     bumpMap: map,
-    bumpScale: 0.061,
+    bumpScale: 0.042,
     emissiveMap: map,
     emissive: 0xd9fff3,
     emissiveIntensity: 0.23,
@@ -53,19 +72,24 @@ function shield(realm: number) {
     clearcoatRoughness: 0.298,
     iridescence: 0.53,
     metalness: 0.22,
-    roughness: 0.397,
+    roughness: 0.451,
     vertexColors: true,
   });
+  mat.color.multiply(new T.Color(site.hue));
   const beat = { value: new T.Vector3(0, 0, 20) };
   mat.userData.beat = beat;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.vaPulse = beat;
     shader.uniforms.vaRealm = { value: realm };
     shader.vertexShader =
-      'varying vec2 vaSurface;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvaSurface=position.xz;');
+      'attribute float shore; varying float vaBank; varying vec2 vaSurface;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvaSurface=position.xz;vaBank=shore;',
+      );
     shader.fragmentShader =
-      'varying vec2 vaSurface; uniform vec3 vaPulse;uniform float vaRealm;\n' + shader.fragmentShader;
+      'varying float vaBank; varying vec2 vaSurface; uniform vec3 vaPulse;uniform float vaRealm;\n' +
+      shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -73,7 +97,13 @@ function shield(realm: number) {
        #include <map_fragment>
        vec3 trace=texture2D(map,vMapUv*5.467+.618).rgb;
        float l=dot(trace,vec3(.21,.72,.07));
-       diffuseColor.rgb*=.79+1.11*l;
+       vec3 grain=texture2D(map,vMapUv*19.06-.22).rgb;
+       float terrace=vaBank;
+       float shelf=1.-smoothstep(.06,1.13,terrace+.41*trace.r);
+       diffuseColor.rgb*=.648+1.37*l+grain.g*.711;
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.266,.219)*(.57+trace.g*1.3),shelf*.71);
+       diffuseColor.rgb*=1.-.49*shelf;
+
        float tone=dot(diffuseColor.rgb,vec3(.212,.715,.073));
        if(vaRealm>1.5){
            diffuseColor.rgb=tone*vec3(2.26,.78,.307)+diffuseColor.b*vec3(.219,.048,.071);
@@ -108,16 +138,18 @@ function shield(realm: number) {
   return lid;
 }
 
-export function mount(host: T.Group, realm: number) {
-  const joint = host.getObjectByName('move0')!;
+export function mount(host: T.Group, realm: number, role: number, index: number) {
+  const layout = habitat(realm, role, index);
+  const joint = role === 5 ? host : host.getObjectByName('move0')!;
   const site = new T.Group();
-  site.position.set(-0.1, 0, 0);
-  site.scale.setScalar(unit);
-  site.add(shield(realm));
+  site.userData.layout = layout;
+  site.position.set(layout.x, layout.y, layout.z);
+  site.scale.setScalar(layout.scale);
+  site.add(shield(layout));
   // A low-cost glimmer of the colony remains visible to a ground observer.
   // These lights share the positions of the individual nurseries.
   const seeds = new T.BufferGeometry().setFromPoints(
-    nurseries.map(([x, z], i) => new V(x, shellAt(x, z) + (i < 4 ? 1.39 : 2.48), z)),
+    nests.map(([x, z], i) => new V(x, terrains[role]!.shellAt(x, z) + (i < 4 ? 1.39 : 2.48), z)),
   );
   const dew = new T.Points(
     seeds,
@@ -127,7 +159,7 @@ export function mount(host: T.Group, realm: number) {
       transparent: true,
       opacity: 0.77,
       blending: T.AdditiveBlending,
-      size: 0.17,
+      size: 0.17 * (layout.scale / 0.024),
       depthWrite: false,
     }),
   );
@@ -136,7 +168,8 @@ export function mount(host: T.Group, realm: number) {
   return site;
 }
 
-function hairs(realm: number) {
+function hairs(realm: number, role: number) {
+  const { contact } = terrains[role]!;
   const rng = random(realm * 342 + 712);
   const group = new T.Group();
   const stalk = new T.CylinderGeometry(0.003, 0.051, 1, 6, 6);
@@ -167,7 +200,7 @@ function hairs(realm: number) {
       rr = Math.sqrt(rng()) * 0.948;
     const x = cos(a) * rr * radiusX,
       z = sin(a) * rr * radiusZ,
-      h = shellAt(x, z);
+      h = contact(x, z);
     const k = 0.069 + (0.51 + 1.32 * rr) * rng() ** 3;
     piece.scale.set(k, k, k);
     piece.position.set(x, h - 0.087, z);
@@ -204,11 +237,39 @@ function hairsMatrix(inst: T.InstancedMesh, i: number) {
   return mat;
 }
 
+function nursery(site: HostSite) {
+  const { role, realm } = site;
+  const sprouts = follicles(realm, terrains[role]!.contact);
+  const river = delta(site);
+  const group = new T.Group();
+  group.add(sprouts.group, river.group, hairs(realm, role));
+  const specks: T.PointsMaterial[] = [];
+  group.traverse((o) => {
+    if (o instanceof T.Points) {
+      const m = o.material as T.PointsMaterial;
+      m.userData.originalSize = m.size;
+      specks.push(m);
+    }
+  });
+  return {
+    group,
+    scale: (size: number) => {
+      for (const m of specks) m.size = (m.userData.originalSize * size) / 0.04104;
+    },
+    frame: (t: number, signal: T.Vector3, blessed: boolean, nutrient: number) => {
+      sprouts.frame(t, signal, blessed);
+      river.frame(t, signal, blessed, nutrient);
+    },
+  };
+}
+
 export type Symbiont = Model & {
   id: number;
   x: number;
   z: number;
-  y: number;
+  nest: number;
+  i: number;
+  anchor?: Symbiont;
   k: number;
   u: number;
   phase: number;
@@ -216,21 +277,8 @@ export type Symbiont = Model & {
   shadow: T.Mesh;
   screen: T.Vector3;
 };
-const nurseries = [
-  [-4.6, -1.7, 2.1],
-  [-0.5, 0, 2.156],
-  [6.85, -3.6, 1.52],
-  [-9.26, -3.7, 2.15],
-  [5.21, 2.31, 1.64],
-  [-6.3, 4.71, 1.36],
-  [-11.26, 1.16, 1.55],
-  [8.93, 4.17, 1.73],
-  [11.45, -1.64, 1.25],
-  [-3.61, -6.11, 1.37],
-  [1.43, -4.76, 1.21],
-  [0.21, 5.13, 1.61],
-] as const;
-
+const proportions = [0.616, 0.562, 0.481, 0.711, 0.466, 0.39, 0.447, 0.527, 0.365, 0.316, 0.361, 0.512];
+const elevations = [0, 0, 1.28, 0, 0.62, 0.94, 1.34, 1.58, 0.81, 0.65, 1.11, 1.31];
 export class Colony {
   root = new T.Group();
   inhabitants: Symbiont[] = [];
@@ -252,8 +300,14 @@ export class Colony {
   toTilt = 0.57;
   key = new Set<string>();
   realm: number;
+  private marsh: ReturnType<typeof nursery>;
+  private site: HostSite;
+  private gardens = new Map<number, ReturnType<typeof nursery>>();
   private built = 0;
-  private follicles: ReturnType<typeof follicles>;
+  private lift = 0.43;
+  private hosts: Symbiont[][] = nests.map(() => []);
+  private skin?: T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>;
+
   private ground = new T.PlaneGeometry(1, 1).rotateX(-PI * 0.5);
   private ink = new T.MeshBasicMaterial({
     map: soft(),
@@ -264,155 +318,243 @@ export class Colony {
   });
   constructor(realm: number) {
     this.realm = realm;
-    this.follicles = follicles(realm, shellAt);
-    this.root.add(hairs(realm), this.follicles.group);
+
+    this.site = habitat(realm, 1, 0);
+    this.marsh = nursery(this.site);
+    this.gardens.set(this.site.seed, this.marsh);
+    this.root.add(this.marsh.group);
   }
   prepare(limit = 1) {
-    const until = Math.min(nurseries.length, this.built + limit);
+    const until = Math.min(proportions.length, this.built + limit);
     while (this.built < until) {
       const i = this.built++;
       const id = base(this.realm, 2) + i;
       const factory = design(id);
-      const count = i === 0 ? 6 : i === 1 ? 4 : i % 4 === 0 ? 3 : i % 4 === 1 ? 2 : 1;
+      const count = 3 * brood[i % 4]!;
       for (let j = 0; j < count; j++) {
-        const m = factory(),
-          [x, z, size] = nurseries[i]!;
-        const u = i < 4 ? (i === 2 ? 2.54 : 0) : 1.55 + 0.47 * (i % 4);
-        const k = size * (j ? 0.31 + 0.28 * Math.sin(j + 1) ** 2 : 1);
+        const point = terrains[this.site.role]!.seatOf(i, j);
+        const m = factory(true);
+        const u = elevations[i]!;
+        const k = proportions[i]! * (point.i ? 0.48 + 0.43 * sin(point.phase * 31.7) ** 2 : 1);
         const shadow = new T.Mesh(this.ground, this.ink);
         shadow.scale.set(k * 2.71, 1, k * 1.78);
         const actor = {
           ...m,
           id,
-          x: x + (j ? 2.71 * cos(j * 2.421) : 0),
-          y: 0,
-          z: z + (j ? 2.27 * sin(j * 2.421) : 0),
+          ...point,
+          anchor: this.hosts[point.nest]!.filter((a) => life[a.id]!.role === (i % 4) - 1)[
+            point.i % brood[(i + 3) % 4]!
+          ],
           k,
           u,
-          phase: i * 2.13 + j * 0.81,
           speed: 0,
           shadow,
           screen: new V(),
         };
         m.group.scale.setScalar(k);
         this.inhabitants.push(actor);
+        this.hosts[point.nest]!.push(actor);
         this.root.add(m.group, shadow);
       }
     }
-    return this.built === nurseries.length;
+    return this.built === proportions.length;
   }
   seat(mount: T.Group) {
-    this.prepare(nurseries.length);
+    this.prepare(proportions.length);
+    this.detach();
+    this.site = mount.userData.layout;
+    const { seed, shift, index } = this.site;
+    if (this.gardens.get(seed) !== this.marsh) {
+      this.marsh.group.removeFromParent();
+      let garden = this.gardens.get(seed);
+      if (!garden) {
+        if (this.gardens.size >= 3) {
+          const first = this.gardens.keys().next().value!;
+          dispose(this.gardens.get(first)!.group);
+          this.gardens.delete(first);
+        }
+        garden = nursery(this.site);
+        this.gardens.set(seed, garden);
+      }
+      this.marsh = garden;
+      this.root.add(garden.group);
+    }
+    const next = new Map<number, number>();
+    for (const a of this.inhabitants) {
+      const species = a.id - base(this.realm, 2);
+      const n = next.get(species) ?? 0;
+      Object.assign(a, terrains[this.site.role]!.seatOf(species, n, shift, index));
+      next.set(species, n + 1);
+    }
+    this.phase = this.site.seed * 0.19;
+    this.time = 0;
+    this.skin = mount.children[0] as T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>;
+    this.skin.geometry = relief(segments, this.site.role);
     this.root.removeFromParent();
     mount.add(this.root);
+    // The microscope has a second depth interval. A wing or a nearby
+    // branch can pass behind the valley without clipping the whole view.
+    this.root.traverse((o) => o.layers.set(1));
+    this.skin.layers.set(1);
     this.pulse = (
       mount.children[0] as T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>
     ).material.userData.beat.value;
     this.pulse.z = 20;
     this.x = this.z = this.toX = this.toZ = this.angle = this.toAngle = 0;
-    this.tilt = this.toTilt = 0.57;
-    this.range = this.toRange = 9;
+    this.tilt = this.toTilt = 0.778;
+    this.lift = 0.43;
+    this.range = this.toRange = innerWidth < innerHeight ? 13.8 : 12.45;
     this.target = undefined;
     this.key.clear();
+  }
+  detach() {
+    if (this.skin) {
+      this.skin.geometry = relief(96, this.site.role);
+      this.skin.layers.set(0);
+      const points = this.skin.parent?.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial> | undefined;
+      if (points) points.material.opacity = 0.77;
+    }
+    this.root.removeFromParent();
+    this.skin = undefined;
+  }
+  pan(dx: number, dy: number, height: number) {
+    this.target = undefined;
+    this.offset(-dx, -dy / Math.max(0.35, sin(this.tilt)), this.range / height);
+  }
+  private offset(x: number, z: number, step: number) {
+    this.toX += (x * cos(this.angle) + z * sin(this.angle)) * step;
+    this.toZ += (z * cos(this.angle) - x * sin(this.angle)) * step;
   }
   drag(dx: number, dy: number) {
     this.target = undefined;
     this.toAngle -= dx * 0.0061;
-    this.toTilt = clamp(this.toTilt + dy * 0.0051, 0.27, 1.43);
+    this.toTilt = clamp(this.toTilt + dy * 0.0051, 0.19, 1.52);
   }
-  pick(x: number, y: number, w: number, h: number) {
+  pick(x: number, y: number, w: number, h: number, zoomOnly = false) {
     const vector = new V((x / w) * 2 - 1, 1 - (2 * y) / h, 0.5).unproject(this.camera);
     const ray = new T.Raycaster(this.camera.position, vector.sub(this.camera.position).normalize());
+    ray.layers.enable(1);
     const body = this.root.parent!.children[0]!;
     const match = ray.intersectObject(body, false)[0];
     let best = 0.18;
     this.target = undefined;
     for (const a of this.inhabitants) {
-      if (a.screen.z < 0 || a.screen.z > 1) continue;
+      if (!a.group.visible || a.screen.z < 0 || a.screen.z > 1) continue;
       const d = hypot(a.screen.x - x, a.screen.y - y) / h;
-      const radius = (0.58 * a.k) / this.range;
+      const radius = Math.max(15 / h, (0.68 * a.k) / this.range);
       if (d < best && d < radius) {
         this.target = a;
         best = d;
       }
     }
     if (this.target) {
-      this.toRange = clamp(this.target.k * 3.1, 3.8, 8.4);
+      if (!zoomOnly) this.toRange = clamp(this.target.k * 5.45, nearColony + 0.39, 4.7);
       const p = this.target.group.position;
-      this.pulse.set(p.x, p.z, 0);
+      if (!zoomOnly) this.pulse.set(p.x, p.z, 0);
     } else if (match) {
       const p = this.root.worldToLocal(match.point);
       this.toX = p.x;
       this.toZ = p.z;
-      this.pulse.set(p.x, p.z, 0);
+      if (!zoomOnly) this.pulse.set(p.x, p.z, 0);
     }
   }
   frame(t: number, dt: number, e: Ecology, surface: T.Group, opened: number) {
     this.phase += Math.max(0, t - this.time) * (1 + 1.43 * opened);
     this.time = t;
-    t = this.phase;
+    t = this.phase * this.site.rate;
     this.pulse.z += dt;
-    this.follicles.frame(t, this.pulse, e.active(this.realm));
+    const blessed = e.active(this.realm);
+    const { contact, shellAt } = terrains[this.site.role]!;
+    this.marsh.scale(surface.getWorldScale(new V()).x);
+    this.marsh.frame(t, this.pulse, blessed, e.nutrient(this.realm, 2));
+    const cycles = nests.map((_, n) => feeding(t, n, blessed));
     this.root.visible = opened > 0.116;
     const glint = surface.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial>;
     glint.material.opacity = 0.84 * (1 - clamp(opened * 3.1));
     for (const a of this.inhabitants) {
       const s = life[a.id]!,
         j = s.role;
-      const v = t * (0.39 + j * 0.23) + a.phase;
-      const k = j === 0 ? 0.125 : j === 1 ? 1.27 : j === 3 ? 0.39 : 1.67;
+      const v = t * (0.43 + 0.16 * j) + a.phase;
+      const k = j === 0 ? 0.025 : j === 1 ? 0.79 : j === 3 ? 0.63 : 1.55;
       const d = hypot(a.x - this.pulse.x, a.z - this.pulse.y);
       const delay = this.pulse.z - d / 6.37;
       const answer = delay > 0 ? Math.sin(PI * clamp(delay / 1.49)) : 0;
-      const ripple = answer * (j === 1 ? -0.61 : j === 2 ? 1.8 : 0);
-      const x = a.x + k * sin(v) + (ripple * (a.x - this.pulse.x)) / (d + 0.31);
-      const z = a.z + 0.631 * k * cos(v) + (ripple * (a.z - this.pulse.y)) / (d + 0.31);
-      const h = shellAt(x, z),
-        lift = a.u ? Math.max(0.17, a.u + 0.47 * sin(v * 1.71) + answer * 0.84) : 0;
+      const { harvest, strike, scatter } = cycles[a.nest]!;
+      const prey = a.anchor;
+      const response = prey && e.count[prey.id]! > 0 ? (j === 1 ? 0.78 * harvest : j === 2 ? 0.94 * strike : 0) : 0;
+      const ripple = answer * (j === 1 ? -0.61 : j === 2 ? 1.41 : 0) + (j === 1 ? 0.83 * scatter : 0);
+      let x = a.x + k * sin(v) + (ripple * (a.x - this.pulse.x)) / (d + 0.31);
+      let z = a.z + 0.631 * k * cos(v) + (ripple * (a.z - this.pulse.y)) / (d + 0.31);
+      if (prey && response) {
+        x = T.MathUtils.lerp(x, prey.group.position.x + 0.51 * cos(a.phase), response);
+        z = T.MathUtils.lerp(z, prey.group.position.z + 0.51 * sin(a.phase), response);
+      }
+      const h = contact(x, z);
+      const lift = a.u
+        ? Math.max(0.23, a.u + 0.21 * sin(v * 1.71) + answer * 0.55 - (j === 2 ? strike * 0.73 : 0))
+        : 0;
       const p = a.group.position;
       const ground = a.u === 0;
-      a.speed += Math.min(0.13, hypot(p.x - x, p.z - z)) * 5;
+      const dx = x - p.x,
+        dz = z - p.z;
+      const moving = hypot(dx, dz);
+      if (j && moving > 0.001 && dt > 0) {
+        const desired = Math.atan2(-dz, dx) - a.group.rotation.y;
+        a.group.rotation.y += Math.atan2(sin(desired), cos(desired)) * (1 - Math.exp(-dt * 7.26));
+      }
+      a.speed += Math.min(0.13, moving) * 7.41;
       p.set(x, h + lift, z);
-      const slope = ground ? Math.atan((shellAt(x + 0.05, z) - shellAt(x - 0.05, z)) * 10) : 0;
-      const other = ground ? Math.atan((shellAt(x, z - 0.05) - shellAt(x, z + 0.05)) * 10) : 0;
-      a.group.rotation.set(other, j ? Math.atan2(0.631 * sin(v), cos(v)) : a.phase, slope, 'XZY');
+      const slope = Math.atan((shellAt(x + 0.05, z) - shellAt(x - 0.05, z)) * 10);
+      const other = Math.atan((shellAt(x, z - 0.05) - shellAt(x, z + 0.05)) * 10);
+      a.group.rotation.set(
+        ground ? other : 0.061 * sin(v),
+        j ? a.group.rotation.y : a.phase,
+        ground ? slope : 0.08 * sin(v * 1.71),
+        'XZY',
+      );
       a.group.visible = e.count[a.id]! > 0;
       a.shadow.visible = a.group.visible;
-      a.shadow.position.set(x, h + 0.084, z);
-      a.shadow.rotation.set(other, 0, slope);
+      a.shadow.position.set(x, h + 0.038, z);
+      a.shadow.rotation.set(other, 0, slope, 'XZY');
       a.group.scale.setScalar(a.k * (j === 0 ? 1 + 0.31 * e.nutrient(this.realm, s.layer) + answer * 0.47 : 1));
-      if (a.group.visible) a.pose(t + a.phase, a.speed);
+      if (a.group.visible) {
+        const distant = opened < 0.58 || hypot(x - this.x, z - this.z) > 3.6 + this.range * 0.35;
+        a.pose(t + a.phase, a.speed, harvest, distant && a !== this.target);
+      }
     }
     const x =
       Number(this.key.has('d') || this.key.has('arrowright')) -
       Number(this.key.has('a') || this.key.has('arrowleft'));
     const z =
       Number(this.key.has('s') || this.key.has('arrowdown')) - Number(this.key.has('w') || this.key.has('arrowup'));
+    const zoom = Number(this.key.has('e')) - Number(this.key.has('q'));
+    if (zoom) this.toRange = clamp(this.toRange * Math.exp(zoom * dt * 1.41), nearColony, farColony - 0.1);
     if (x || z) {
       this.target = undefined;
-      this.toX += (x * cos(this.angle) + z * sin(this.angle)) * dt * 4.6;
-      this.toZ += (z * cos(this.angle) - x * sin(this.angle)) * dt * 4.6;
+      this.offset(x, z, dt * clamp(this.range * 0.68, 2.1, 8.5));
     }
     if (this.target) {
       this.toX = this.target.group.position.x;
       this.toZ = this.target.group.position.z;
     }
-    const wall = hypot(this.toX / 15, this.toZ / 7.9);
-    if (wall > 1) {
-      this.toX /= wall;
-      this.toZ /= wall;
-    }
+    const goal = constrain(this.toX, this.toZ);
+    this.toX = goal.x;
+    this.toZ = goal.z;
     this.x = damp(this.x, this.toX, dt, 4);
     this.z = damp(this.z, this.toZ, dt, 4);
     this.range = damp(this.range, this.toRange, dt, 7.23);
     this.angle = damp(this.angle, this.toAngle, dt, 12);
     this.tilt = damp(this.tilt, this.toTilt, dt, 12);
-    const lift = this.target ? this.target.u + 0.45 : 0.931;
-    const focus = new V(this.x, shellAt(this.x, this.z) + lift, this.z);
+    const height = shellAt(this.x, this.z);
+    const lift = this.target
+      ? this.target.group.position.y - height + (this.target.u ? 0.04 : 0.41 * this.target.k)
+      : 0.43;
+    this.lift = damp(this.lift, clamp(lift, 0.08, 2.1), dt, 6.51);
+    const focus = new V(this.x, height + this.lift, this.z);
     const eye = new V(sin(this.angle) * cos(this.tilt), sin(this.tilt), cos(this.angle) * cos(this.tilt))
       .multiplyScalar(this.range)
       .add(focus);
-    eye.y = Math.max(eye.y, shellAt(eye.x, eye.z) + 1.21);
+    eye.y = Math.max(eye.y, shellAt(eye.x, eye.z) + 0.49);
     surface.updateWorldMatrix(true, false);
     const pos = surface.localToWorld(eye);
     surface.localToWorld(focus);
@@ -436,7 +578,7 @@ export class Colony {
       a.shadow.visible = a.group.visible;
       screen.project(cam);
       const d = hypot(screen.x, screen.y);
-      if (a.group.visible && screen.z < 1 && screen.z > 0 && d < 0.73 && this.range < 11) e.discover(a.id);
+      if (a.group.visible && screen.z < 1 && screen.z > 0 && d < 0.73 && this.range < 9.6) e.discover(a.id);
       screen.x = (screen.x * 0.5 + 0.5) * w;
       screen.y = (0.5 - screen.y * 0.5) * h;
     }
