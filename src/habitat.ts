@@ -117,6 +117,14 @@ export class Habitat {
   leave() {
     this.boarding = false;
     this.colony?.key.clear();
+    // A very fast reversal can arrive before the first rendered frame.
+    if (this.skin === 0 && this.riding) this.dismount();
+  }
+  private dismount() {
+    this.colony!.root.visible = false;
+    this.colony!.detach();
+    this.riding = undefined;
+    this.colony = undefined;
   }
   enter(e: Ecology, subject?: Actor) {
     if (this.boarding) return;
@@ -290,14 +298,7 @@ export class Habitat {
   update(w: number, h: number, dt: number, zoom: number, e: Ecology, running: boolean) {
     const previousSkin = this.skin;
     this.skin = approach(this.skin, this.boarding, dt, this.pilot.calm);
-    if (previousSkin > 0 && this.skin === 0) {
-      this.colony!.root.visible = false;
-      this.colony!.detach();
-      const dew = this.riding!.back!.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial>;
-      dew.material.opacity = 0.77;
-      this.riding = undefined;
-      this.colony = undefined;
-    }
+    if (previousSkin > 0 && this.skin === 0) this.dismount();
     const step = running ? dt * (1 - 0.79 * ease(this.skin)) : 0;
     this.clock += step;
     const t = this.clock;
@@ -309,7 +310,14 @@ export class Habitat {
       gift = e.active(this.realm);
     this.light = damp(this.light, clamp(c.light, 0.051, 1.48), dt, 1.63);
     for (const range of this.ranges.values()) {
-      const top = range.frame(t, step, e, Number(running), this.guide, this.skin > 0.4 || this.pilot.sky > 0.32);
+      const top = range.frame(
+        t,
+        step,
+        e,
+        Number(running),
+        this.riding ?? this.guide,
+        this.skin > 0.4 || this.pilot.sky > 0.32,
+      );
       if (range.realm === 0) this.swarm.frame(t, step, e.nutrient(0, 1), top, range.order, range.stream.food(t));
     }
     const hero = this.ranges.get(0)!.actors.find((q) => q.id === 1 && !q.index)!;
@@ -319,7 +327,7 @@ export class Habitat {
       hero.back!,
       this.skin,
       hero.distance,
-      this.guide === this.courier,
+      (this.riding ?? this.guide) === this.courier,
     );
     this.courier.alive = this.scout.cloud.visible;
     this.courier.origin.copy(this.scout.group.position);

@@ -1,3 +1,4 @@
+import { shoal } from './shoal';
 import * as T from 'three';
 import { V, PI, TAU, texture, random, soft } from './material';
 import { terrains, tide, nests, curvature } from './skinland';
@@ -103,26 +104,7 @@ function rill(site: HostSite) {
   };
   const river = new T.Mesh(geom, sheet);
   river.receiveShadow = true;
-  const larva = new T.SphereGeometry(1, 9, 7);
-  const lp = larva.attributes.position!;
-  for (let i = 0; i < lp.count; i++) {
-    const z = lp.getZ(i),
-      scale = 0.54 + 0.35 * cos(z * 5 + 0.44);
-    lp.setXYZ(i, lp.getX(i) * scale + 0.46 * z * z, lp.getY(i) * scale, z * 3.21);
-  }
-  larva.computeVertexNormals();
-  const hatchlings = new T.InstancedMesh(
-    larva,
-    new T.MeshStandardMaterial({
-      color: 0xffe6a3,
-      emissive: 0xffb564,
-      emissiveIntensity: 0.49,
-      metalness: 0.31,
-      roughness: 0.27,
-    }),
-    164,
-  );
-  hatchlings.frustumCulled = false;
+  const hatchlings = shoal(realm, time);
   const spray = new T.Points(
     new T.BufferGeometry().setFromPoints(Array.from({ length: 233 }, () => new V())),
     new T.PointsMaterial({
@@ -152,12 +134,16 @@ function rill(site: HostSite) {
       const x = bed(z) + lane * width(z);
       const response = Math.max(0, 1 - Math.abs(hypot(x - signal.x, z - signal.y) - signal.z * 6.37) * 0.94);
       const s = (0.013 + 0.018 * sin(i * 8.46) ** 2) * clamp(age * 2) * clamp((11.8 - age) * 1.8);
-      piece.position.set(x + 0.19 * response * cos(i), tide(x, z) + 0.008 + response * 0.283, z);
+      piece.position.set(
+        x + 0.19 * response * cos(i),
+        tide(x, z) + 0.006 + 0.009 * sin(t * 4.1 + i) + response * 0.22,
+        z,
+      );
       piece.scale.set(s, s, s);
       const step = dir * 0.03;
       piece.rotation.set(
         0.053 * z,
-        Math.atan2(bed(z + step) - bed(z), step) + 0.31 * sin(t * 16 + i * 8.7),
+        Math.atan2(bed(z + step) - bed(z), step) + 0.105 * sin(t * 17 + i * 4.37),
         0.12 * sin(t * 7 + i),
       );
       piece.updateMatrix();
