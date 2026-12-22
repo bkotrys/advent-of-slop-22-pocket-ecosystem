@@ -1,22 +1,87 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pocket ecosystem · Advent of AI Slop</title>
-    <meta name="description" content="Day 22 of Advent of AI Slop, December 2026." />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="Pocket ecosystem · Advent of AI Slop" />
-    <meta property="og:description" content="Day 22 of Advent of AI Slop, December 2026." />
-    <meta property="og:url" content="%VITE_SITE_URL%/" />
-    <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" src="./src/badge.ts"></script>
-    <script type="module" src="./src/main.ts"></script>
-  </head>
-  <body>
-    <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
-    <advent-badge day="22" name="Pocket ecosystem"></advent-badge>
-    <main id="app"></main>
-  </body>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#070e12" />
+  <title>Vaelis · Pocket ecosystem</title>
+  <meta name="description" content="Descend from orbit to the life inside a single cell. Follow 48 species, meet the three gods of Vaelis and change the laws of their living planet." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Vaelis · Pocket ecosystem" />
+  <meta property="og:description" content="Three gods, 48 alien species and a living planet that fits in your pocket. What will survive under your rules?" />
+  <meta property="og:url" content="%VITE_SITE_URL%/" />
+  <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="./orbit.svg" />
+  <link rel="preload" href="./art/map.webp" as="image" />
+  <script type="module" src="./src/badge.ts"></script>
+  <script type="module" src="./src/main.ts"></script>
+</head>
+<body>
+  <advent-badge day="22" name="Pocket ecosystem"></advent-badge>
+  <main id="app">
+    <div id="sky"></div>
+    <canvas id="world" aria-label="Vaelis, an interactive alien planet" tabindex="0"></canvas>
+    <div id="veil"></div>
+    <div id="pins"></div>
+    <div id="flash"></div>
+    <header>
+      <button id="brand" data-do="orbit" title="Return to orbit" aria-label="Pocket ecosystem, return to orbit"><img src="./orbit.svg" alt="" width="42" height="42" /><span>Pocket ecosystem</span></button>
+      <nav aria-label="World">
+        <button data-do="guide" title="Field guide" aria-label="Field guide"><i data-i="book"></i><span>Field guide</span><em id="known">0/48</em></button>
+        <button data-do="gods" title="Pantheon" aria-label="Pantheon"><i data-i="crown"></i><span>Pantheon</span></button>
+        <button data-do="laws" title="World laws" aria-label="World laws"><i data-i="sliders"></i><span>World laws</span></button>
+      </nav>
+    </header>
+    <section id="intro">
+      <div class="over sigil">Planetary orbit</div>
+      <h1>Vaelis</h1>
+      <p>Explore a living world of 48 species, from its roaming giants to the life inside a single cell.</p>
+      <button id="trinity" data-do="gods" aria-label="Meet the three gods of Vaelis">
+        <span class="faces"><b class="godface g0"></b><b class="godface g1"></b><b class="godface g2"></b></span>
+        <span>Three ruling gods</span><i data-i="right"></i>
+      </button>
+      <button class="primary" data-do="enter" id="enter">Explore planet <i data-i="down"></i></button>
+    </section>
+    <section id="site" hidden>
+      <div class="cluster">
+        <button class="round" data-do="orbit" aria-label="Return to orbit" title="Return to orbit"><i data-i="orbit"></i></button>
+        <div><button id="region" data-do="change"></button><div id="where"></div></div>
+      </div>
+      <div class="climate" id="climate"></div>
+    </section>
+    <div id="species" hidden>
+      <button id="encounter" data-do="local"></button>
+      <div id="thumbnails"></div>
+    </div>
+    <div id="depth">
+      <button class="round" id="closer" data-do="in" title="Zoom in (+)" aria-label="Zoom in"><i data-i="plus"></i></button>
+      <div id="rail"></div>
+      <button class="round" id="farther" data-do="out" title="Zoom out (−)" aria-label="Zoom out"><i data-i="minus"></i></button>
+      <button class="round" data-do="center" title="Center view (C)" aria-label="Center view"><i data-i="target"></i></button>
+    </div>
+    <div id="next" hidden></div>
+    <footer>
+      <div class="clock">
+        <button class="round" data-do="pause" id="pause" title="Pause (Space)" aria-label="Pause time"><i data-i="pause"></i></button>
+        <button id="rate" data-do="speed" title="Change speed">1×</button>
+        <button data-do="history" id="day" title="View timeline"><span>Day 1</span><small>Bloom</small></button>
+      </div>
+      <div id="hint"><i data-i="hand"></i><span>Drag to rotate</span><b>·</b><i data-i="mouse"></i><span>Scroll to zoom</span></div>
+      <div class="switches">
+        <button class="round" data-do="sound" id="sound" title="Enable sound (M)" aria-label="Enable sound"><i data-i="muted"></i></button>
+        <button class="round" data-do="focus" id="focus" title="Hide interface (H)" aria-label="Hide interface"><i data-i="eye"></i></button>
+        <button class="round" data-do="help" id="help" title="Explorer controls (H for immersive view)" aria-label="Explorer controls"><i data-i="help"></i></button>
+      </div>
+    </footer>
+    <div id="toast" role="status" hidden></div>
+    <button id="show" data-do="focus" class="round" hidden title="Show interface" aria-label="Show interface"><i data-i="eyeOff"></i></button>
+    <div id="shade" hidden></div>
+    <aside id="panel" aria-labelledby="heading" aria-modal="true" role="dialog" tabindex="-1" hidden>
+      <div id="panelTop"><button id="previous" class="round" data-do="prev" title="Back" aria-label="Back"><i data-i="left"></i></button><h2 id="heading"></h2><button class="round" data-do="close" aria-label="Close" title="Close (Esc)"><i data-i="x"></i></button></div>
+      <div id="content"></div>
+    </aside>
+    <div id="fallback" hidden>Vaelis requires WebGL 2. Enable hardware acceleration or try another browser.</div>
+  </main>
+</body>
 </html>
