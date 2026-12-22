@@ -2,7 +2,7 @@ import * as T from 'three';
 import { deity, life, houses } from './life';
 import { clamp, type Ecology } from './ecology';
 import { V, damp, probe, PI, ease, mix, soft } from './material';
-import { wilderness, height, boundary } from './wilderness';
+import { wilderness, height } from './wilderness';
 import { gather } from './detail';
 import { Pilot, origin } from './navigation';
 import { school } from './migration';
@@ -60,6 +60,8 @@ export class Habitat {
     });
     this.camera.layers.enable(1);
     this.pilot.solids = this.world.obstacles;
+    this.pilot.landscape = this.world.landscape;
+    this.pilot.approaches = this.world.approaches;
     this.pilot.restore(origin);
     this.ensure(0);
   }
@@ -245,9 +247,7 @@ export class Habitat {
     if (this.immersed) return;
     this.release();
     this.pilot.opening = false;
-    const goal = this.pilot.point(x, y, w, h);
-    goal.x = clamp(goal.x, -boundary, boundary);
-    goal.z = clamp(goal.z, -boundary, boundary);
+    this.pilot.point(x, y, w, h);
   }
   // Interpolate the actual eye and aim along a curved path in world space.
   // The last centimetres are in the moving reference frame of the dorsal joint.

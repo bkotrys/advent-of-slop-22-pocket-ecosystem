@@ -8,7 +8,7 @@ const { sin, cos } = Math;
 
 // Paired banks of tidal ice and hot vents grow around the same underground
 // current. Its surface activity responds to the presence of the local god.
-export function springs(obstacles: Block[]) {
+export function springs(obstacles: Block[], approaches: Block[]) {
   const group = new T.Group();
   const rng = random(9957);
   const sites = [
@@ -139,6 +139,12 @@ export function springs(obstacles: Block[]) {
     root.rotation.y = orient;
     root.scale.setScalar(k);
     root.updateMatrix();
+    // Reserve room beside the arch for a descent. Its hollow centre
+    // remains open to walkers approaching from the ground.
+    for (const side of [-1, 1]) {
+      const foot = new V(side * 2.15, 0, 0).applyMatrix4(root.matrix);
+      approaches.push({ x: foot.x, z: foot.z, bottom: y - 1, top: y + 5 * k, radius: 1.6 * k });
+    }
     for (let i = 0; i < 86; i++) {
       const a = (i / 85) * PI,
         d = 2.1 + 0.4 * rng();

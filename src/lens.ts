@@ -13,7 +13,7 @@ const fragment = `
   uniform float focus,sensor,aperture,near,far,charge;
   uniform vec2 texel,fov;
   uniform mat4 viewToWorld;
-  uniform float sun,macroView;
+  uniform float sun,macroView,orbit;
   // Filtered light under the canopy. Rays are fixed to the island and
   // integrated up to the nearest surface along this pixel's line of sight.
   vec3 airlight(vec2 p,float depth,float seed){
@@ -44,7 +44,7 @@ const fragment = `
   }
   float blur(float z){
     float width=clamp(abs(1.-focus/max(z,near))-.16,0.,2.);
-    return width*aperture+macroView*6.4*smoothstep(focus+.23,focus+1.15,z);
+    return (1.-.91*orbit)*width*aperture+macroView*6.4*smoothstep(focus+.23,focus+1.15,z);
   }
   vec3 film(vec3 x){
     // Soft shoulder rolloff into the highlights while preserving separation
@@ -113,6 +113,7 @@ export class Lens {
     viewToWorld: { value: new T.Matrix4() },
     sun: { value: 0 },
     macroView: { value: 0 },
+    orbit: { value: 0 },
     world: { value: null as T.Texture | null },
     dist: { value: null as T.Texture | null },
     texel: { value: new T.Vector2() },
@@ -161,6 +162,7 @@ export class Lens {
     u.aperture.value = Math.min(y, 1150) * (0.0042 + 0.0039 * macro + 0.0052 * Math.max(0, 1 - depth / 5));
     const overview = T.MathUtils.smoothstep(depth, 0.08, 0.56) * T.MathUtils.smoothstep(macro, 0.67, 1);
     u.aperture.value *= 1 - 0.76 * overview;
+    u.orbit.value = T.MathUtils.smoothstep(depth, 36, 95);
     u.macroView.value = T.MathUtils.smoothstep(macro, 0.51, 1);
     u.charge.value = charge;
     u.fov.value.set(1 / camera.projectionMatrix.elements[0]!, 1 / camera.projectionMatrix.elements[5]!);

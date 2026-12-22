@@ -208,7 +208,7 @@ function crags(x: number, z: number, obstacles: Block[]) {
   return group;
 }
 
-function fields() {
+function fields(approaches: Block[]) {
   const group = new T.Group();
   const rng = random(13728);
   const stones = new T.InstancedMesh(crystal(), ice(), 871);
@@ -223,6 +223,7 @@ function fields() {
         z = d * sin(a) + 1.71 * (rng() - 0.5);
       const k = (0.21 + 0.85 * rng() ** 3) * (0.72 + 3.46 * sin(sector * 2.78) ** 2);
       const h = height(x, z);
+      if (k > 1.82) approaches.push({ x, z, bottom: h - 0.5, top: h + 1.12 * k, radius: k * 0.33 });
       stem.position.set(x, h + (mesh === stones ? -0.1 : k * 0.49), z);
       stem.rotation.set(rng() * 0.72 - 0.36, a, 0.69 * rng() - 0.345);
       stem.scale.set(k * 0.37, k, k * 0.37);
@@ -237,10 +238,10 @@ function fields() {
   }
   return group;
 }
-export function landmarks(obstacles: Block[]) {
+export function landmarks(obstacles: Block[], approaches: Block[]) {
   const group = new T.Group(),
     falls = cataract();
-  group.add(falls.group, crags(falls.riverX, falls.riverZ, obstacles), fields());
+  group.add(falls.group, crags(falls.riverX, falls.riverZ, obstacles), fields(approaches));
   function frame(t: number, moisture: number) {
     falls.t.value = t;
     falls.rain.value = moisture;

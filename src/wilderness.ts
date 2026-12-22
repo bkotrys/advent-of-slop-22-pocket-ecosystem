@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { V, PI, TAU, mix, random, texture } from './material';
+import { cosmos } from './cosmos';
+import { highlands } from './exosphere';
 import { island } from './island';
 import { shallows } from './stream';
 import { springs } from './springs';
@@ -147,6 +149,9 @@ function water(r: number) {
         '#include <normal_fragment_maps>',
         `
       float tt=vaTime*.74;
+      float farWater=smoothstep(45.,115.,length(cameraPosition));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.319,.399),farWater);
+      diffuseColor.a+=.25*farWater;
       vec2 river=vaRiver.xz;
       float bed=river.x+9.7+3.1*cos(river.y*.24)-1.8*sin(river.y*.56);
       float rim=abs(bed)+.153*sin(3.2*river.y+tt*1.7)+.073*cos(river.y*4.3+river.x*16.);
@@ -155,7 +160,8 @@ function water(r: number) {
       diffuseColor.a+=.135*froth;
       float c=sin(river.y*8.+river.x*.7+tt*2.3)+sin(19.*river.y+sin(river.x*6.+tt)+tt);
       float d=cos(3.*river.y-river.x*1.1+tt)*.5+cos(29.*river.y+river.x*4.+tt);
-      normal=normalize(normal+vec3(c*.029,d*.038,d*.04));
+      normal=normalize(normal+vec3(c*.029,d*.038,d*.04)*(1.-.74*farWater));
+      roughnessFactor+=.39*farWater;
       diffuseColor.rgb+=vec3(.06,.08,.063)*smoothstep(1.43,2.,c);
     `,
       );
@@ -408,24 +414,40 @@ function canopy(r: number, l: number, obstacles: Block[], wind: { value: number 
   // estuary. Read instance coordinates before the wind transforms them.
   crown.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'varying float cold;\n' +
+      'varying float cold,bud,hotCap;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
         cold=smoothstep(12.,24.,-instanceMatrix[3].x);
+        hotCap=smoothstep(9.,31.,instanceMatrix[3].x);
+        bud=.5+.5*cos(instanceMatrix[3].x*.887+instanceMatrix[3].z*2.311);
         float edge=length(transformed.xz);
         transformed.xz*=1.-cold*.26;
+        float altitude=smoothstep(52.,109.,length(cameraPosition));
+        float a=atan(transformed.x,transformed.z);
+        transformed.xz*=1.+altitude*(-.26+.26*bud+.136*sin(a*8.+bud*9.));
+        transformed.y+=altitude*(.18*cos(9.*a+bud*5.)+.26*sin(a*3.))*edge;
         transformed.y+=cold*edge*(.31+.46*pow(abs(sin(atan(transformed.x,transformed.z)*7.)),4.));
      `,
       );
     shader.fragmentShader =
-      'varying float cold;\n' +
+      'varying float cold,bud,hotCap;\n' +
       shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `
         #include <emissivemap_fragment>
         float kelvin=dot(texture2D(map,vMapUv).rgb,vec3(.21,.72,.07));
+        float distanceFactor=smoothstep(52.,109.,length(cameraPosition));
+        float veins=sin(vMapUv.x*289.+cos(vMapUv.y*7.7)+5.7*kelvin);
+        float petal=sin(vMapUv.x*31.416+.17*cos(vMapUv.y*19.));
+        vec3 canopyColor=mix(vec3(.156,.032,.027),vec3(.953,.489,.129),clamp(.17+.224*petal+.119*veins+kelvin*.79,0.,1.));
+        vec3 viridian=mix(vec3(.021,.11,.053),vec3(.39,.66,.129),clamp(.17+.224*petal+.119*veins+kelvin*.79,0.,1.));
+        canopyColor=mix(viridian,canopyColor*(vec3(.66,.65,.36)+vec3(.28,-.46,-.21)*hotCap),smoothstep(.08,.81,bud+hotCap));
+        canopyColor*=.57+.56*vMapUv.y;
+        canopyColor+=vec3(.56,.23,.031)*smoothstep(.931,1.,vMapUv.y)*pow(.5+.5*veins,2.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,canopyColor,distanceFactor*(1.-cold));
+        totalEmissiveRadiance*=1.-.63*distanceFactor;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.159,.58,.833)*(.27+1.27*kelvin),cold);
         totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(.051,.29,.45)*kelvin,cold);
      `,
@@ -560,19 +582,40 @@ function skyDome(r: number) {
     west = { value: texture('tide') },
     east = { value: texture('cinder') },
     longitude = { value: 0 },
-    space = { value: texture('sky') };
+    space = { value: texture('sky') },
+    ephemeris = { value: 0 },
+    aspectRatio = { value: 1 };
   east.value.wrapS = west.value.wrapS = T.MirroredRepeatWrapping;
   env.wrapS = T.MirroredRepeatWrapping;
   const exposure = { value: 1 },
     night = { value: 0 },
     glory = { value: 0 };
   const mat = new T.ShaderMaterial({
-    uniforms: { photo: { value: env }, exposure, night, glory, space, high, west, east, longitude },
+    uniforms: {
+      photo: { value: env },
+      exposure,
+      night,
+      glory,
+      space,
+      high,
+      west,
+      east,
+      longitude,
+      ephemeris,
+      aspectRatio,
+      continents: { value: texture('map') },
+      cloudMask: { value: texture('cloud') },
+    },
     side: T.BackSide,
     depthWrite: false,
     vertexShader: `
     varying vec3 dir;
-    void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    varying vec2 halfView;
+    void main(){
+      dir=position;
+      halfView=1./vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }
     `,
     fragmentShader: `
     varying vec3 dir;
@@ -580,6 +623,7 @@ function skyDome(r: number) {
     uniform float longitude;
     uniform float high;
     uniform float exposure,night,glory;
+    ${cosmos}
     void main(){
       vec3 v=normalize(dir);
       float a=atan(v.x,-v.z);
@@ -601,17 +645,20 @@ function skyDome(r: number) {
       c=mix(c,c*vec3(.085,.176,.43)+vec3(.004,.012,.037),night);
       float curtain=pow(.5+.5*sin(a*22.+y*4.+cos(a*13.)*2.),4.);
       c+=vec3(.071,.32,.28)*curtain*smoothstep(-.1,.64,y)*glory;
-      vec3 nebula=texture2D(space,vec2(.5+v.x*.281,.5+v.z*.316)).rgb;
-      float horizon=1.-abs(v.y);
-      nebula=nebula*1.34+vec3(.002,.006,.014)+vec3(.018,.051,.131)*pow(horizon,5.);
-      c=mix(c,nebula,high);
+      // Passing through the cloud layer obscures the local horizon
+      // before the stars appear over the edge of the island.
+      if(high>.001){
+        vec3 veil=mix(vec3(.135,.26,.34),vec3(.048,.105,.147),smoothstep(-.55,.18,v.y));
+        c=mix(c,veil*(1.-.7*night),smoothstep(.0,.27,high));
+        if(high>.16)c=mix(c,heavens(v),smoothstep(.16,.59,high));
+      }
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`,
   });
-  const mesh = new T.Mesh(new T.SphereGeometry(224, 52, 30), mat);
+  const mesh = new T.Mesh(new T.SphereGeometry(533, 72, 48), mat);
   mesh.renderOrder = -50;
-  return { mesh, exposure, night, glory, high, longitude };
+  return { mesh, exposure, night, glory, high, longitude, ephemeris, aspectRatio };
 }
 function air(r: number) {
   const g = new T.Group(),
@@ -672,19 +719,22 @@ function air(r: number) {
 export function wilderness(r: number, l: number, scene: T.Scene) {
   const palette = swatch[r]!;
   const group = new T.Group();
-  const obstacles: Block[] = [];
+  const obstacles: Block[] = [],
+    approaches: Block[] = [];
   const sky = skyDome(r),
     river = water(r),
     shoals = shallows(),
     floor = groundMesh(r, l),
     pocket = island(),
-    relief = landmarks(obstacles),
-    vents = springs(obstacles),
+    reliefMap = highlands(height),
+    relief = landmarks(obstacles, approaches),
+    vents = springs(obstacles, approaches),
     fronds = thicket(),
     grass = ribbons(r, l),
     weather = air(r);
   group.add(
     pocket.g,
+    reliefMap.group,
     vents.group,
     fronds.group,
     relief.group,
@@ -733,8 +783,11 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     tide: number,
     ember: number,
   ) {
-    const high = clamp((eye.y - 21) / 53);
+    const high = Math.max(T.MathUtils.smoothstep(eye.y, 17, 61), T.MathUtils.smoothstep(eye.length(), 68, 122));
+    reliefMap.frame(t, high);
     sky.high.value = high;
+    sky.ephemeris.value = t;
+    sky.aspectRatio.value = innerWidth / innerHeight;
     sky.longitude.value = eye.x;
     const west = clamp((-eye.x - 12) / 17) * (1 - high);
     const east = clamp((eye.x - 13) / 16) * (1 - high);
@@ -751,7 +804,7 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     sky.night.value = dusk;
     scene.userData.daylight = clamp(energy) * (1 - dusk * 0.96);
     sky.glory.value = gift ? 1 : dusk * 0.47;
-    mist.density = (0.011 + moisture * 0.0032 + (rain ? 0.006 : 0)) * (1 - 0.941 * high);
+    mist.density = (0.011 + moisture * 0.0032 + (rain ? 0.006 : 0)) * (1 - 0.968 * high);
     mist.color
       .copy(dawn)
       .lerp(ice, west * 0.86)
@@ -762,22 +815,48 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     grass.time.value = t;
     fronds.time.value = t;
     (grass.mesh.material as T.MeshStandardMaterial).color.setScalar(0.54 + 0.46 * clamp(moisture));
-    if (sun.shadow.needsUpdate)
+    const orbit = high > 0.48;
+    if (orbit !== sun.shadow.camera.right > 20) {
+      const radius = orbit ? 75 : 14;
+      Object.assign(sun.shadow.camera, {
+        left: -radius,
+        right: radius,
+        top: radius,
+        bottom: -radius,
+        near: 0.5,
+        far: orbit ? 281 : 90,
+      });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.needsUpdate = true;
+    }
+    if (orbit) {
+      sun.target.position.set(0, 0, 0);
+      if (t - previous > 0.44) {
+        previous = t;
+        sun.shadow.needsUpdate = true;
+      }
+    } else if (sun.shadow.needsUpdate)
       sun.target.position.set(Math.round(eye.x * 6) / 6, eye.y, Math.round(eye.z * 6) / 6);
-    sun.position.copy(sun.target.position).add(new V(-18, 19, -14));
-    sun.intensity = (1.61 + energy * 4.62) * (1 - 0.83 * dusk);
+    sun.position.copy(sun.target.position).add(new V(-18, 19, -14).multiplyScalar(orbit ? 4.21 : 1));
+    sun.intensity = mix((1.61 + energy * 4.62) * (1 - 0.83 * dusk), 5.87 + energy * 1.67, high);
     sun.color
       .copy(sunColor)
       .lerp(shine, west * 0.72)
       .lerp(copper, east * 0.69)
-      .lerp(moonColor, dusk);
-    moon.intensity = gift ? 3.47 : 2.35;
-    fill.intensity = 1.6 - 0.99 * dusk;
-    weather.g.visible = high < 0.82;
+      .lerp(moonColor, dusk * (1 - 0.79 * high));
+    moon.intensity = mix(gift ? 3.47 : 2.35, 2.88, high);
+    fill.intensity = mix(1.6 - 0.99 * dusk, 2.16, high);
+    weather.g.visible = high < 0.51;
     weather.time.value = t;
     weather.center.value.copy(eye);
     weather.rain.value = rain ? 1 : 0;
     weather.storm.value = gift || drift ? 1 : 0;
   }
-  return { group, frame, obstacles };
+  return {
+    group,
+    frame,
+    obstacles,
+    approaches: obstacles.concat(approaches),
+    landscape: [floor, reliefMap.outcrops],
+  };
 }

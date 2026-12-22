@@ -129,3 +129,70 @@ export function shoulderArc(
     turn,
   };
 }
+
+// For a descent, find an overlook near the tap. A point between two
+// boulders can be collision-free while the whole frame is still blocked.
+// Test a widening sight line and the terrain beneath it before we commit.
+export function overlook(
+  pos: Position,
+  solids: Block[],
+  edge: number,
+  elevation: (x: number, z: number) => number,
+  bearing: number,
+) {
+  const px = pos.x,
+    pz = pos.z;
+  const nearby = solids.filter((s) => (s.x - px) ** 2 + (s.z - pz) ** 2 < (25 + s.radius) ** 2);
+  let cost = Infinity,
+    yaw = bearing;
+  for (let i = 0; i < 270; i++) {
+    const a = 2.39996323 * i,
+      d = 0.65 * Math.sqrt(i);
+    if (d > cost) break;
+    const x = px + Math.cos(a) * d,
+      z = pz + Math.sin(a) * d;
+    if (x * x + z * z > (edge - 0.35) ** 2) continue;
+    const y = elevation(x, z);
+    if (
+      nearby.some(
+        (s) =>
+          y >= s.bottom - 0.5 &&
+          y <= s.top + 1.05 &&
+          (x - s.x) ** 2 + (z - s.z) ** 2 < (1.13 * s.radius + 1.65) ** 2,
+      )
+    )
+      continue;
+    for (let j = 0; j < 20; j++) {
+      const turn = ((j % 2 ? 1 : -1) * Math.ceil(j / 2) * Math.PI) / 10;
+      let score = d + Math.abs(turn) * 2.12;
+      if (score >= cost) continue;
+      const theta = bearing + turn,
+        dx = Math.sin(theta),
+        dz = -Math.cos(theta);
+      // At the rim look back towards the valley.
+      score += Math.max(0, Math.hypot(x + dx * 16, z + dz * 16) - edge + 2) * 0.85;
+      for (const s of nearby) {
+        const u = s.x - x,
+          v = s.z - z;
+        const along = u * dx + v * dz;
+        if (along < 0 || along > 11 + s.radius || y < s.bottom - 0.35 || y - 0.19 * along > s.top + 0.81) continue;
+        const side = Math.abs(u * dz - v * dx);
+        if (side < 1.17 * s.radius + 0.91 + along * 0.211) score += Math.max(0.5, 12 + s.radius - along);
+        if (score >= cost) break;
+      }
+      if (score >= cost) continue;
+      for (const t of [3, 6, 9, 12]) {
+        const ground = elevation(x + t * dx, z + t * dz);
+        score += Math.max(0, ground - y - 2.37 + t * 0.17) * 1.6;
+      }
+      if (score >= cost) continue;
+      cost = score;
+      yaw = theta;
+      pos.x = x;
+      pos.y = y;
+      pos.z = z;
+    }
+  }
+  if (!Number.isFinite(cost)) landingSpot(pos, solids, edge, elevation);
+  return yaw;
+}

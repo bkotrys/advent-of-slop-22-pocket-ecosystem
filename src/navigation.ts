@@ -2,7 +2,7 @@ import * as T from 'three';
 import { PI, TAU, V, damp, mix, ease } from './material';
 import { boundary, height } from './wilderness';
 import { clamp } from './ecology';
-import { ascent, landingSpot, skirt, type Block } from './travel';
+import { ascent, landingSpot, overlook, skirt, type Block } from './travel';
 const { sin, cos, hypot } = Math;
 
 export type Coordinate = { x: number; z: number; yaw: number; look: number; above: number };
@@ -23,6 +23,10 @@ export const moveKeys = new Set([
 export const origin: Coordinate = { x: 2.49, z: 5.26, yaw: -0.527, look: 0.081, above: 1.02 };
 export class Pilot {
   solids: Block[] = [];
+  approaches: Block[] = [];
+  landscape: T.Object3D[] = [];
+  private approachYaw?: number;
+  private initialYaw = 0;
   pos = new V(0, 2.1, 9);
   velocity = new V();
   destination?: T.Vector3;
@@ -79,6 +83,7 @@ export class Pilot {
     this.update(0, 0, innerWidth, innerHeight, undefined);
   }
   stop() {
+    this.approachYaw = undefined;
     this.keys.clear();
     this.stick.set(0, 0);
     this.landing = false;
@@ -87,6 +92,7 @@ export class Pilot {
   }
   drag(dx: number, dy: number) {
     this.opening = false;
+    this.approachYaw = undefined;
     if (this.sky > 0.2) this.inclination = clamp(this.inclination + dy * 0.004, 0.19, 1.42);
     this.targetYaw -= dx * this.camera.fov * 0.000079;
     if (this.sky <= 0.2) this.targetLook = clamp(this.targetLook + dy * this.camera.fov * 0.000075, -1.34, 1.42);
@@ -103,33 +109,39 @@ export class Pilot {
     const p = this.camera.position,
       dir = v.sub(this.camera.position).normalize(),
       q = new V();
-    let dist = 0;
-    for (; dist < (this.sky > 0.01 ? 590 : 38); dist += this.sky > 0.01 ? 0.45 : 0.19) {
-      q.copy(p).addScaledVector(dir, dist);
-      if (q.y < height(q.x, q.z) + 0.1) break;
+    const orbital = this.sky > 0.29;
+    if (orbital) {
+      // The visible face of a peak can be far in front of the plain behind
+      // it. Pick the actual rendered relief, even at grazing angles.
+      const ray = new T.Raycaster(p, dir, 0, this.camera.far);
+      const hit = ray.intersectObjects(this.landscape, false)[0];
+      if (!hit) return;
+      q.copy(hit.point);
+    } else {
+      let dist = 0;
+      for (; dist < (this.sky > 0.01 ? 590 : 38); dist += this.sky > 0.01 ? 0.45 : 0.19) {
+        q.copy(p).addScaledVector(dir, dist);
+        if (q.y < height(q.x, q.z) + 0.1) break;
+      }
+      if (dist > 34 && this.sky < 0.01) q.copy(p).addScaledVector(dir, 13);
     }
-    if (dist > 34 && this.sky < 0.01) q.copy(p).addScaledVector(dir, 13);
-    this.landing = this.sky > 0.29;
+    this.landing = orbital;
+    this.approachYaw = undefined;
     if (this.sky > 0.01) {
       this.lift = 0;
-      this.above = 0;
-      this.targetLook = -0.087;
+      this.above = orbital ? 1.71 : 0;
+      this.targetLook = orbital ? -0.219 : -0.087;
     }
     const distance = hypot(q.x, q.z);
     if (distance > boundary) q.multiplyScalar(boundary / distance);
-    landingSpot(q, this.solids, boundary, (x, z) => Math.max(-0.32, height(x, z)) + 1.97 + this.above);
+    const eye = (x: number, z: number) => Math.max(-0.32, height(x, z)) + 1.97 + this.above;
+    if (orbital) {
+      this.initialYaw = this.targetYaw = this.yaw;
+      this.approachYaw = overlook(q, this.approaches, boundary, eye, this.yaw);
+    } else landingSpot(q, this.solids, boundary, eye);
     this.destination = q;
-    return q;
   }
-  update(
-    dt: number,
-    zoom: number,
-
-    w: number,
-    h: number,
-    target: T.Vector3 | undefined,
-    reach = 4,
-  ) {
+  update(dt: number, zoom: number, w: number, h: number, target: T.Vector3 | undefined, reach = 4) {
     const p = this.pos;
     const down = (key: string, other = '') => Number(this.keys.has(key) || this.keys.has(other));
     const f = clamp(down('w', 'arrowup') - down('s', 'arrowdown') - this.stick.y, -1, 1);
@@ -140,7 +152,14 @@ export class Pilot {
     let dx = 0,
       dz = 0;
     const walking = hypot(f, s) > 0.057 || !!up;
-    if (walking || target || !this.destination) this.landing = false;
+    if (walking || target || !this.destination || this.lift > 0) {
+      this.landing = false;
+      this.approachYaw = undefined;
+    }
+    if (this.approachYaw !== undefined) {
+      const turn = 1 - T.MathUtils.smoothstep(this.sky, 0.0, 0.69);
+      this.targetYaw = mix(this.initialYaw, this.approachYaw, turn);
+    }
     if (walking) {
       this.destination = undefined;
       const m = speed / Math.max(1, hypot(f, s));
@@ -175,7 +194,7 @@ export class Pilot {
         dz = (z / d) * pace;
         if (!target && !this.landing && d > 1.3 && this.sky < 0.41)
           this.targetYaw = this.yaw + wrap(Math.atan2(x, -z) - this.yaw);
-      } else if (!target) this.destination = undefined;
+      } else if (!target && (!this.landing || this.sky <= 0.001)) this.destination = undefined;
     }
     this.velocity.x = damp(this.velocity.x, dx, dt, 10);
     this.velocity.z = damp(this.velocity.z, dz, dt, 10);
@@ -195,7 +214,9 @@ export class Pilot {
     camera.position.copy(p);
     const bounce = this.calm ? 0 : this.above > 0.4 ? 0.014 : 0.036;
     camera.position.y += bounce * Math.sin(this.stride) * clamp(this.walking / 3);
-    this.sky = damp(this.sky, this.lift, dt, 3.8);
+    this.sky = this.landing
+      ? Math.max(0, this.sky - dt / (this.calm ? 0.74 : 2.41))
+      : damp(this.sky, this.lift, dt, 3.8);
     const high = ease(this.sky);
     let tilt = this.look;
     this.depth = 7.23 + this.above;
@@ -206,6 +227,7 @@ export class Pilot {
       const from = new V(-sin(this.yaw) * arc.arm, 5 + arc.height, cos(this.yaw) * arc.arm);
       tilt = arc.tilt;
       this.depth = arc.depth;
+      camera.near = Math.max(camera.near, arc.depth * 0.0063);
       camera.position.lerp(from, high);
       camera.position.y += arc.arc;
     }

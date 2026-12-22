@@ -5,7 +5,7 @@ import { Atlas } from './atlas';
 import { Habitat } from './habitat';
 import { Ecology, clamp, daySeconds, recordKey, usual } from './ecology';
 import { moveKeys } from './navigation';
-import { damp, visibleTexturesReady } from './material';
+import { art, damp, visibleTexturesReady } from './material';
 import { Soundscape } from './sound';
 import { nearColony, farColony } from './skinland';
 
@@ -16,10 +16,16 @@ const flat = renderer ? null : canvas.getContext('2d');
 const lens = renderer ? new Lens(renderer) : undefined;
 const sound = new Soundscape();
 const opening = document.getElementById('first-light');
+const orbitalEntry = document.documentElement.classList.contains('from-orbit');
+if (orbitalEntry && opening) opening.style.backgroundImage = "url('" + art('sky') + "')";
 // Let the small still from the same camera paint before constructing the island.
 if (opening && !document.hidden)
   await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 const site = renderer ? new Habitat() : new Atlas(0, 1);
+if (site instanceof Habitat && orbitalEntry) {
+  site.pilot.opening = false;
+  site.pilot.lift = site.pilot.sky = 1;
+}
 let e = new Ecology();
 try {
   e = Ecology.load(localStorage.getItem(recordKey));

@@ -34,15 +34,25 @@ export function island() {
   });
   g.add(new T.Mesh(skin, dark));
   const rng = random(771);
-  const grit = new T.IcosahedronGeometry(1, 1);
+  const grit = new T.IcosahedronGeometry(1, 2);
+  const rock = grit.attributes.position!;
+  for (let i = 0; i < rock.count; i++) {
+    const x = rock.getX(i),
+      y = rock.getY(i),
+      z = rock.getZ(i);
+    const f = 1 + 0.168 * sin(x * 11 + y * 7) * cos(z * 13);
+    rock.setXYZ(i, x * f * (1 + 0.26 * y), y * f, z * f);
+  }
+  grit.computeVertexNormals();
   const islands = new T.InstancedMesh(grit, new T.MeshStandardMaterial({ map: crag, roughness: 0.82 }), 310);
   const o = new T.Object3D();
   for (let i = 0; i < islands.count; i++) {
     const a = TAU * rng(),
       d = i < 205 ? 60.5 + 3 * rng() : 69 + 21 * rng();
-    const k = i < 205 ? 1.13 + 3.61 * rng() : 0.21 + 1.91 * rng() ** 4;
-    o.position.set(cos(a) * d, i < 205 ? -2.41 - k * 0.81 : -6.36 - 29 * rng(), sin(a) * d);
-    o.scale.set(k, k * 1.49, k);
+    const k = i < 205 ? 1.46 + 4.16 * rng() * (0.61 + cos(6 * a) ** 2) : 0.28 + 2.49 * rng() ** 4;
+    o.position.set(cos(a) * d, i < 205 ? -1.08 - k * 0.73 + 1.57 * cos(17 * a) : -6.36 - 29 * rng(), sin(a) * d);
+    o.scale.set(k, k * (1.49 + 0.72 * cos(a * 7) ** 2), k);
+    islands.setColorAt(i, new T.Color(cos(a) < -0.3 ? 0x87c3ea : cos(a) > 0.26 ? 0xbb7658 : 0x728a75));
     o.rotation.set(0.113 * sin(i), i * 1.17, 0.23 * cos(i * 4.76));
     o.updateMatrix();
     islands.setMatrixAt(i, o.matrix);
@@ -79,7 +89,7 @@ export function island() {
     new T.PointsMaterial({
       color: 0x5cddec,
       transparent: true,
-      size: 0.781,
+      size: 0.52,
       map: soft(true),
       blending: T.AdditiveBlending,
       depthWrite: false,
@@ -116,8 +126,10 @@ export function island() {
        float glint=pow(max(0.,dot(normalize(vec3(-.84,.77,-.7)),reflected)),19.);
        float arc=pow(max(0.,dot(normalize(vec3(-.42,.51,-1.)),reflected)),5.);
        vec3 color=mix(vec3(.096,.35,.64),vec3(.39,.92,1.),pow(fr,3.));
-       color+=glint*vec3(1.,.72,.45)*1.51;
-       gl_FragColor=vec4(color,(.48*pow(fr,2.1)+.46*pow(fr,21.)+.113*arc)*brightness);
+       color+=glint*vec3(1.,.72,.45)*2.1;
+       color+=vec3(.149,.138,.119)*cos(fr*42.+vec3(.89,2.,4.))*pow(fr,5.);
+       color+=vec3(.11,.47,.69)*pow(fr,11.);
+       gl_FragColor=vec4(color,(.27*pow(fr,2.1)+.83*pow(fr,21.)+.071*arc)*brightness);
      }`,
     }),
   );
@@ -139,7 +151,7 @@ export function island() {
   function frame(t: number, high: number) {
     g.visible = high > 0.002;
     light.value = high;
-    pearl.material.opacity = high * 0.22;
+    pearl.material.opacity = high * 0.09;
     dust.rotation.y = t * 0.021;
   }
   return { g, frame };

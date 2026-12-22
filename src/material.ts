@@ -1,7 +1,11 @@
 import * as T from 'three';
 export const art = (id: string) => new URL('./art/' + id + '.webp', document.baseURI).href;
 const textures = new Map<string, T.Texture>();
-const essential = new Set(['hollow', 'ocellus', 'velvet', 'lamella', 'dermis', 'chitin', 'fronds', 'moss']);
+const essential = new Set(
+  document.documentElement?.classList.contains('from-orbit')
+    ? ['cloud', 'crag', 'map', 'sky', 'moss', 'mantle', 'velvet']
+    : ['hollow', 'ocellus', 'velvet', 'lamella', 'dermis', 'chitin', 'fronds', 'moss'],
+);
 export const visibleTexturesReady = () => !essential.size;
 export function texture(id: string) {
   let map = textures.get(id);

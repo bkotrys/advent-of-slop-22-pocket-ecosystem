@@ -77,3 +77,10 @@ advent-badge:focus-within {
     transition: none;
   }
 }
+
+.from-orbit #first-light {
+  background: #071019 center / cover;
+}
+.from-orbit #first-light img {
+  display: none;
+}

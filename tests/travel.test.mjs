@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { ascent, approach, flight, landingSpot, shoulderArc, skirt } from '../src/travel.ts';
+import { ascent, approach, flight, landingSpot, overlook, shoulderArc, skirt } from '../src/travel.ts';
 import { articulated } from '../src/hinges.ts';
 
 test('A single reversible approach keeps a continuous view for hosts near and far', () => {
@@ -150,4 +150,31 @@ test('The flight keeps the horizon upright even if the host turns under the came
         previous = pos;
       }
     }
+});
+
+test('The descent keeps a clear line of sight even if the tap falls between two trees', () => {
+  const trees = [
+    { x: 0, z: -3, bottom: 0, top: 15, radius: 1.55 },
+    { x: 1.86, z: 0, bottom: 0, top: 12, radius: 1 },
+  ];
+  const p = { x: 0, y: 0, z: 0 };
+  const bearing = overlook(p, trees, 54, () => 3.68, 0);
+  assert.ok(Math.hypot(p.x, p.z) < 7);
+  for (let t = 0; t <= 6; t += 0.25) {
+    for (const tree of trees)
+      assert.ok(
+        Math.hypot(p.x + Math.sin(bearing) * t - tree.x, p.z - Math.cos(bearing) * t - tree.z) > tree.radius + 0.6,
+      );
+  }
+  assert.equal(p.y, 3.68);
+});
+test('Open clearings preserve the selected point and heading. Approaches to the rim look inland', () => {
+  const clearing = { x: 9, y: 0, z: 0 };
+  const yaw = overlook(clearing, [], 54, () => 4, 1.34);
+  assert.deepEqual(clearing, { x: 9, y: 4, z: 0 });
+  assert.equal(yaw, 1.34);
+  const shore = { x: 54, y: 0, z: 0 };
+  const inland = overlook(shore, [], 54, () => 4, Math.PI / 2);
+  assert.ok(Math.hypot(shore.x, shore.z) < 54);
+  assert.ok(Math.hypot(shore.x + 16 * Math.sin(inland), shore.z - 16 * Math.cos(inland)) < 54);
 });

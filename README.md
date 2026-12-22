@@ -1,6 +1,6 @@
 # Vaelis · Pocket ecosystem
 
-[Explore Vaelis](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/) · [Advent of AI Slop, day 22](https://advent-of-slop.quesma.com/)
+[Explore Vaelis](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/) · [Start in orbit](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/?view=orbit) · [Advent of AI Slop, day 22](https://advent-of-slop.quesma.com/)
 
 Vaelis is a miniature island suspended in a thin atmosphere. An amber-winged visitor lands on a grazer’s nose. Follow its pollen trail into the folds of a living back. Even the visitor has a world of its own.
 
@@ -26,13 +26,15 @@ The three regions each support four large species and twelve symbionts. Each set
 
 Each god commands a high sovereign who relays orders to the other wardens. Watch the light move through the herd when they appear. Discover a surface creature and members of all three tiny communities in one region to attract a longer visit. With enough favor the god bestows a gift for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation.
 
+From orbit the valley is flanked by glaciers and volcanic ridges. Four streams spill away from the broken shelf into the atmosphere. The ringed planet and its smaller neighbor are scenery. Drag to turn the island, then tap a slope or clearing to descend. The flight looks for a clear view near the point you chose.
+
 One local day takes five seconds. The simulation pauses in a hidden tab. The browser stores discoveries, nutrients, population and favor locally. WebGL 2 is required for the 3D world. Browsers without it get an illustrated atlas.
 
 ## How it was made
 
 Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera follows an arc around the shoulder and lands on a patch of skin attached to the moving skeleton. Each of six host anatomies has a distinct channel and relief. A reproducible seed varies the vegetation and placement of the food web by individual. Root locations use the triangles of the rendered surface. Two depth passes let the camera resolve the pollen carried by a tiny airborne courier. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **156,709,250 text tokens** for this entry from 06:31 to 12:34 UTC on 22 December 2026. Of the 156,361,229 input tokens, 154,987,567 were cached and 1,373,662 were uncached. Output accounted for 348,021 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **167,541,144 text tokens** for this entry from 06:31 to 12:50 UTC on 22 December 2026. Of the 167,168,510 input tokens, 165,636,307 were cached and 1,532,203 were uncached. Output accounted for 372,634 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 
