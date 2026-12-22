@@ -38,7 +38,7 @@ export function skirt(pos: Position, solids: Block[], edge: number) {
 }
 
 export function approach(progress: number, boarding: boolean, elapsed: number, calm: boolean) {
-  const duration = calm ? 0.82 : boarding ? 3.46 : 2.84;
+  const duration = calm ? 0.82 : 3.46;
   return Math.min(1, Math.max(0, progress + ((boarding ? 1 : -1) * elapsed) / duration));
 }
 
@@ -95,4 +95,37 @@ export function landingSpot(
   }
   pos.y = elevation(px, pz);
   skirt(pos, solids, edge);
+}
+
+// Preserve angular velocity when the host turns across the ±π seam. Blending
+// the two offsets in Cartesian coordinates would pass through the pole and
+// invert the horizon when the observer and landing site are on opposite sides.
+export function shoulderArc(
+  from: Position,
+  to: Position,
+  forward: Position,
+  progress: number,
+  lastTurn: number,
+  flank: number,
+) {
+  const d0 = Math.hypot(from.x, from.z);
+  const d1 = Math.hypot(to.x, to.z);
+  const a = Math.atan2(from.x, from.z);
+  const b = Math.atan2(to.x, to.z);
+  const err = b - a - lastTurn;
+  const turn = lastTurn + Math.atan2(Math.sin(err), Math.cos(err));
+  const { along, rise } = flight(progress, Math.hypot(d0, from.y));
+  const focus = progress * progress * (3 - 2 * progress);
+  const facing = (from.x * forward.x + from.z * forward.z) / Math.max(0.001, d0);
+  const dodge = Math.max(0, Math.min(1, facing * 1.41));
+  const envelope = 4 * along * (1 - along);
+  const around = flank * dodge * 0.984 * envelope * (0.53 + 0.85 * along);
+  const angle = a + turn * focus - around;
+  const radius = d0 * (1 - along) + d1 * along + 0.37 * dodge * envelope;
+  return {
+    x: Math.sin(angle) * radius,
+    z: Math.cos(angle) * radius,
+    y: from.y * (1 - along) + to.y * along + rise + 0.47 * dodge * envelope,
+    turn,
+  };
 }

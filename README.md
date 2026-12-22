@@ -20,7 +20,7 @@ Vaelis is a miniature island suspended in a thin atmosphere. An amber-winged vis
 
 Look for the amber fans of the forest grazers, the branching gills of the herd under the ice arches and the spiral horns by the hot springs. Small glints on their backs mark the nurseries.
 
-The three regions each support four large species and twelve symbionts. Each set of four has a producer, a grazer, a hunter and a warden. Approach the river to startle a shoal. Tap a creature to scatter pollen or touch the grazer’s skin to send a pulse through its colony. Nutrients move up the food web.
+The three regions each support four large species and twelve symbionts. Each set of four has a producer, a grazer, a hunter and a warden. Approach the river to startle a shoal. Tap a creature to scatter pollen or touch the grazer’s skin to send a pulse through its colony. Watch the follicles between its scales release spores as the wave reaches them. Nutrients move up the food web.
 
 Each god commands a high sovereign who relays orders to the other wardens. Watch the light move through the herd when they appear. Discover a surface creature and members of all three tiny communities in one region to attract a longer visit. With enough favor the god bestows a gift for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation.
 
@@ -28,15 +28,15 @@ One local day takes five seconds. The simulation pauses in a hidden tab. The bro
 
 ## How it was made
 
-Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera approaches a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
+Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera follows an arc around the shoulder and lands on a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **112,811,462 text tokens** for this entry from 06:31 to 11:16 UTC on 22 December 2026. Of the 112,540,457 input tokens, 111,514,215 were cached and 1,026,242 were uncached. Output accounted for 271,005 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **124,375,031 text tokens** for this entry from 06:31 to 11:27 UTC on 22 December 2026. Of the 124,087,406 input tokens, 123,004,574 were cached and 1,082,832 were uncached. Output accounted for 287,625 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 
 - [Quesma's Advent template](https://github.com/QuesmaOrg/advent-of-slop-template) provides the calendar badge, sharing controls and Pages workflow.
 - [Three.js](https://threejs.org/) renders the scenes.
-- The [original textures, horizons and field portraits](public/art/) were generated with [OpenAI image generation](https://openai.com/index/image-generation-api/) and packaged locally. [Art prompts](artwork.md) document each plate. The shared [preview](public/preview.png) is a 1200 × 630 browser screenshot.
+- The [original textures, horizons and field portraits](public/art/) were generated with [OpenAI image generation](https://openai.com/index/image-generation-api/) and packaged locally. [Art prompts](artwork.md) document each plate. The [wide](public/art/wake.webp) and [portrait](public/art/wake-tall.webp) first frames are screenshots of the scene, displayed while the GPU prepares the world. The shared [preview](public/preview.png) is a 1200 × 630 browser screenshot.
 - Original ambience and chimes are synthesized on demand with the [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API). All species and lore are original. No external datasets or sound samples are used.
 
 ## Local development

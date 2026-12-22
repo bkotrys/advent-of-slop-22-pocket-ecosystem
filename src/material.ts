@@ -1,10 +1,15 @@
 import * as T from 'three';
 export const art = (id: string) => new URL('./art/' + id + '.webp', document.baseURI).href;
 const textures = new Map<string, T.Texture>();
+const essential = new Set(['hollow', 'ocellus', 'velvet', 'lamella', 'dermis', 'chitin', 'fronds', 'moss']);
+export const visibleTexturesReady = () => !essential.size;
 export function texture(id: string) {
   let map = textures.get(id);
   if (!map) {
-    map = new T.TextureLoader().load(art(id));
+    const done = () => {
+      essential.delete(id);
+    };
+    map = new T.TextureLoader().load(art(id), done, undefined, done);
     map.wrapS = T.RepeatWrapping;
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;

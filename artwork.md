@@ -1,6 +1,6 @@
 # Vaelis · Art production
 
-Made with the built-in OpenAI image generation tool. Production images are bundled as local WebP textures. The map and cloud mask are studies from an earlier planetary view. The current island is sculpted in code. The landscape plates supply the distant horizons. The fallback atlas uses creature portraits on browsers without WebGL 2. The deity studies informed the original concept. The interactive creatures and their gods are made from 3D geometry.
+The texture studies below were made with the built-in OpenAI image generation tool and bundled as local WebP files. The two opening frames, `wake.webp` and `wake-tall.webp`, are captures of the live 3D scene in landscape and portrait. The map and cloud mask are studies from an earlier planetary view. The current island is sculpted in code. The landscape plates supply the distant horizons. The fallback atlas uses creature portraits on browsers without WebGL 2. The deity studies informed the original concept. The interactive creatures and their gods are made from 3D geometry.
 
 ## public/art/map.webp
 

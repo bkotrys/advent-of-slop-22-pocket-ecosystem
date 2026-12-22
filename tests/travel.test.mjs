@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { ascent, approach, flight, landingSpot, skirt } from '../src/travel.ts';
+import { ascent, approach, flight, landingSpot, shoulderArc, skirt } from '../src/travel.ts';
 import { articulated } from '../src/hinges.ts';
 
 test('A single reversible approach keeps a continuous view for hosts near and far', () => {
@@ -121,4 +121,33 @@ test('Land at the closest free elevation between overlapping rocks and the islan
   assert.ok(Math.hypot(point.x, point.z) < 5);
   assert.equal(point.y, Math.sin(point.x + point.z) + 2);
   for (const wall of walls) assert.ok(Math.hypot(point.x - wall.x, point.z - wall.z) > wall.radius);
+});
+
+test('The flight keeps the horizon upright even if the host turns under the camera', () => {
+  const forward = { x: 1, y: 0, z: 0 };
+  for (const flank of [-1, 1])
+    for (const distance of [0.8, 4.7, 14, 100]) {
+      const start = { x: 0, y: 0.67, z: distance };
+      let previous,
+        turn = 0;
+      for (let i = 0; i <= 480; i++) {
+        const progress = i / 480;
+        const theta = Math.PI + flank * (progress - 0.52) * 0.64;
+        const finish = { x: 0.41 * Math.sin(theta), y: 0.25, z: 0.41 * Math.cos(theta) };
+        const pos = shoulderArc(start, finish, forward, progress, turn, flank);
+        turn = pos.turn;
+        if (i === 0) assert.ok(Math.hypot(pos.x, pos.z - distance, pos.y - start.y) < 1e-8);
+        if (i === 480) assert.ok(Math.hypot(pos.x - finish.x, pos.z - finish.z, pos.y - finish.y) < 1e-8);
+        const radius = Math.hypot(pos.x, pos.z);
+        assert.ok(radius > 0.4099);
+        if (previous) {
+          const angularStep = Math.atan2(
+            pos.x * previous.z - pos.z * previous.x,
+            pos.x * previous.x + pos.z * previous.z,
+          );
+          assert.ok(Math.abs(angularStep) < 0.013);
+        }
+        previous = pos;
+      }
+    }
 });

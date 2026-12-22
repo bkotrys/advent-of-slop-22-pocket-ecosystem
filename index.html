@@ -13,16 +13,22 @@
   <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="./orbit.svg" />
-  <link rel="preload" href="./art/velvet.webp" as="image" />
-  <link rel="preload" href="./art/ocellus.webp" as="image" />
-  <link rel="preload" href="./art/hollow.webp" as="image" />
-  <link rel="preload" href="./art/lamella.webp" as="image" />
+  <link rel="preload" href="./art/wake.webp" as="image" media="(min-aspect-ratio: 4/5)" fetchpriority="high" />
+  <link rel="preload" href="./art/wake-tall.webp" as="image" media="(max-aspect-ratio: 4/5)" fetchpriority="high" />
+  <link rel="preload" href="./art/velvet.webp" as="image" crossorigin="anonymous" />
+  <link rel="preload" href="./art/ocellus.webp" as="image" crossorigin="anonymous" />
+  <link rel="preload" href="./art/hollow.webp" as="image" crossorigin="anonymous" />
+  <link rel="preload" href="./art/lamella.webp" as="image" crossorigin="anonymous" />
   <script type="module" src="./src/badge.ts"></script>
   <script type="module" src="./src/main.ts"></script>
 </head>
 <body>
   <advent-badge day="22" name="Pocket ecosystem"></advent-badge>
   <main id="app">
+    <picture id="first-light" aria-hidden="true">
+      <source media="(max-aspect-ratio: 4/5)" srcset="./art/wake-tall.webp" />
+      <img src="./art/wake.webp" alt="" fetchpriority="high" />
+    </picture>
     <canvas id="world" tabindex="0" aria-label="Vaelis. Drag to look. Click to move or follow. Scroll or pinch to fly. Tap a grazer to land on its back. Escape returns. Move with WASD, rise with E, descend with Q. M toggles sound."></canvas>
   </main>
 </body>

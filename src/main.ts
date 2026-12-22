@@ -5,7 +5,7 @@ import { Atlas } from './atlas';
 import { Habitat } from './habitat';
 import { Ecology, clamp, daySeconds, recordKey, usual } from './ecology';
 import { moveKeys } from './navigation';
-import { damp } from './material';
+import { damp, visibleTexturesReady } from './material';
 import { Soundscape } from './sound';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
@@ -14,6 +14,10 @@ const renderer = gl ? new T.WebGLRenderer({ canvas, context: gl, alpha: false, a
 const flat = renderer ? null : canvas.getContext('2d');
 const lens = renderer ? new Lens(renderer) : undefined;
 const sound = new Soundscape();
+const opening = document.getElementById('first-light');
+// Let the small still from the same camera paint before constructing the island.
+if (opening && !document.hidden)
+  await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 const site = renderer ? new Habitat() : new Atlas(0, 1);
 let e = new Ecology();
 try {
@@ -338,9 +342,33 @@ function start() {
   }
   size();
   addEventListener('resize', size);
+  // Compile the initial scene while the first textures arrive. Hold the
+  // encounter at its initial pose so slow connections see the entire visit.
+  const loadingSince = performance.now();
+  let active = !renderer || !opening;
+  let still = opening;
+  let primed = false;
   function animate(t: number) {
     requestAnimationFrame(animate);
     if (document.hidden || gl?.isContextLost()) return;
+    if (!active && site instanceof Habitat) {
+      active =
+        visibleTexturesReady() ||
+        t - loadingSince > 5200 ||
+        fingers.size > 0 ||
+        site.pilot.destination !== undefined ||
+        !!site.guide ||
+        site.immersed ||
+        site.pilot.keys.size > 0;
+      if (!active) {
+        if (!primed) {
+          site.update(w, h, 0, 0, e, false);
+          lens!.draw(site.scene, site.camera, 0, site.focusDistance, 0, 0);
+          primed = true;
+        }
+        return;
+      }
+    }
     const raw = pt ? Math.min(0.4, (t - pt) / 1000) : 0.016;
     pt = t;
     const dt = Math.min(0.18, raw);
@@ -373,6 +401,12 @@ function start() {
       warm(site);
       if (sound.enabled) sound.change(site.realm, site.onboard ? 2 : 1);
       lens!.draw(site.scene, site.camera, dt, site.focusDistance, site.skin, site.order);
+    }
+    if (still) {
+      const first = still;
+      still = null;
+      first.classList.add('ready');
+      setTimeout(() => first.remove(), 240);
     }
     frames++;
     seconds += raw;

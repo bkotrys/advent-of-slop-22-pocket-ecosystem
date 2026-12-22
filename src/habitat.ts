@@ -9,7 +9,7 @@ import { school } from './migration';
 import { Territory, type Actor } from './territory';
 import { Colony } from './symbiosis';
 import { scout } from './scout';
-import { approach, flight } from './travel';
+import { approach, shoulderArc } from './travel';
 
 const { hypot } = Math;
 
@@ -29,6 +29,8 @@ export class Habitat {
   picked?: Actor;
   riding?: Actor;
   colony?: Colony;
+  private turn = 0;
+  private flank = 1;
   skin = 0;
   boarding = false;
   clock = 0;
@@ -140,6 +142,9 @@ export class Habitat {
     }
     this.colony = c;
     c.seat(host.back);
+    this.turn = 0;
+    this.flank = host.back.worldToLocal(this.camera.position.clone()).z < 0 ? -1 : 1;
+    if (this.flank < 0) c.angle = c.toAngle = PI;
     c.root.visible = true;
     e.discover(host.id);
   }
@@ -226,20 +231,28 @@ export class Habitat {
     const { pos, focus } = c.frame(this.clock, dt, e, back, this.skin);
     const ratio = ease(this.skin);
     const eye = cam.position.clone();
-    const length = eye.distanceTo(focus);
-    const { along, rise } = flight(this.skin, length);
+    const start = eye.clone().sub(focus);
     // A frontal approach must curve around the sensory fan. Use the
     // animal's own forward axis so the same path also works as it turns.
     const forward = new V(1, 0, 0).transformDirection(back.matrixWorld);
     forward.y = 0;
     forward.normalize();
-    const fromHead = clamp(eye.clone().sub(focus).dot(forward) * 0.51 + 0.27);
-    const around = fromHead * Math.min(2.17, length * 0.62) * 6.75 * along * (1 - along) ** 2;
-    eye.lerp(pos, along).addScaledVector(forward, -around);
-    eye.y += rise + around * 0.24;
+    const arc = shoulderArc(start, pos.sub(focus), forward, this.skin, this.turn, this.flank);
+    this.turn = this.skin === 1 ? 0 : arc.turn;
+    eye.set(arc.x, arc.y, arc.z).add(focus);
     const aim = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(eye, focus, new V(0, 1, 0)));
+    // Resolve the original framing separately from the shoulder turn. This
+    // lets the colony move to centre just once even during a wide orbit.
+    if (this.skin < 0.46) {
+      const initial = new T.Quaternion().setFromRotationMatrix(
+        new T.Matrix4().lookAt(cam.position, focus, new V(0, 1, 0)),
+      );
+      const residual = initial.invert().multiply(cam.quaternion);
+      residual.slerp(new T.Quaternion(), ease(this.skin / 0.46));
+      aim.multiply(residual);
+    }
     cam.position.copy(eye);
-    cam.quaternion.slerp(aim, ease(clamp(this.skin / 0.41)));
+    cam.quaternion.copy(aim);
     cam.near = mix(0.041, 0.0021, ease(clamp(this.skin * 1.78)));
     cam.fov = mix(cam.fov, w < h ? 64 : 53, ratio);
     cam.updateProjectionMatrix();
@@ -285,7 +298,8 @@ export class Habitat {
     if (this.guide && !this.guide.alive) this.release();
     const reach = this.guide ? Math.max(3.1, this.guide.scale * 3.14) * (w < h ? 1.27 : 1) : 3;
     this.camera.near = 0.041;
-    this.pilot.update(dt, zoom, w, h, this.guide?.origin, reach);
+    const followTime = this.boarding ? dt * ease(clamp(this.skin / 0.46)) : dt;
+    this.pilot.update(followTime, zoom, w, h, this.guide?.origin, reach);
     this.focusDistance = this.guide?.distance ?? this.focus?.distance ?? Math.max(7.23, this.pilot.above + 1.6);
     if (this.pilot.sky < 0.001 && !this.immersed) {
       const large = hero;

@@ -3,6 +3,7 @@ import { base, life, houses } from './life';
 import { clamp, type Ecology } from './ecology';
 import { V, PI, TAU, soft, random, texture, damp } from './material';
 import { design, type Model } from './animals';
+import { follicles } from './nursery';
 
 const { cos, sin, hypot } = Math;
 export const unit = 0.024;
@@ -28,7 +29,10 @@ function shield(realm: number) {
     const h = pos.getY(i);
     const y = h < 0 ? 3.64 + h * 24 : shellAt(x, z);
     pos.setXYZ(i, x, y, z);
-    uv.setXY(i, x / 18 + 0.5, z / 18 + 0.5);
+    // Follow the arc length down the flank, where a top projection pinches.
+    const theta = Math.acos(clamp(h, -1, 1));
+    const stretch = theta < 1e-6 ? 1 : theta / sin(theta);
+    uv.setXY(i, ((0.5 + 0.5 * stretch) * x) / 18 + 0.5, (stretch * z) / 18 + 0.5);
     const shade = (0.53 + 0.67 * Math.max(h, 0)) * (0.92 + 0.113 * cos(0.75 * x + 0.3 * z));
     const tint = new T.Color(realm === 2 ? 0xff9273 : realm === 1 ? 0xc2dcff : 0xffffff);
     color.push(tint.r * shade, tint.g * shade, tint.b * shade);
@@ -45,11 +49,11 @@ function shield(realm: number) {
     emissiveMap: map,
     emissive: 0xd9fff3,
     emissiveIntensity: 0.23,
-    clearcoat: 0.37,
-    clearcoatRoughness: 0.201,
+    clearcoat: 0.29,
+    clearcoatRoughness: 0.298,
     iridescence: 0.53,
     metalness: 0.22,
-    roughness: 0.36,
+    roughness: 0.397,
     vertexColors: true,
   });
   const beat = { value: new T.Vector3(0, 0, 20) };
@@ -57,7 +61,11 @@ function shield(realm: number) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.vaPulse = beat;
     shader.uniforms.vaRealm = { value: realm };
-    shader.fragmentShader = 'uniform vec3 vaPulse;uniform float vaRealm;\n' + shader.fragmentShader;
+    shader.vertexShader =
+      'varying vec2 vaSurface;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvaSurface=position.xz;');
+    shader.fragmentShader =
+      'varying vec2 vaSurface; uniform vec3 vaPulse;uniform float vaRealm;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -78,7 +86,7 @@ function shield(realm: number) {
         '#include <emissivemap_fragment>',
         `
        #include <emissivemap_fragment>
-       vec2 p=(vMapUv-.5)*18.-vaPulse.xy;
+       vec2 p=vaSurface-vaPulse.xy;
        float d=length(p);
        float front=vaPulse.z*6.37;
        float signal=(1.-smoothstep(.0,1.08+front*.09,abs(d-front+.46*trace.g)))*(1.-smoothstep(6.,22.,d));
@@ -245,6 +253,7 @@ export class Colony {
   key = new Set<string>();
   realm: number;
   private built = 0;
+  private follicles: ReturnType<typeof follicles>;
   private ground = new T.PlaneGeometry(1, 1).rotateX(-PI * 0.5);
   private ink = new T.MeshBasicMaterial({
     map: soft(),
@@ -255,7 +264,8 @@ export class Colony {
   });
   constructor(realm: number) {
     this.realm = realm;
-    this.root.add(hairs(realm));
+    this.follicles = follicles(realm, shellAt);
+    this.root.add(hairs(realm), this.follicles.group);
   }
   prepare(limit = 1) {
     const until = Math.min(nurseries.length, this.built + limit);
@@ -342,6 +352,7 @@ export class Colony {
     this.time = t;
     t = this.phase;
     this.pulse.z += dt;
+    this.follicles.frame(t, this.pulse, e.active(this.realm));
     this.root.visible = opened > 0.116;
     const glint = surface.children[1] as T.Points<T.BufferGeometry, T.PointsMaterial>;
     glint.material.opacity = 0.84 * (1 - clamp(opened * 3.1));

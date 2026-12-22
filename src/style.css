@@ -56,3 +56,24 @@ advent-badge:focus-within {
     transition: none;
   }
 }
+#first-light,
+#first-light img {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+#first-light {
+  z-index: 1;
+  transition: opacity 180ms ease-out;
+}
+#first-light.ready {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  #first-light {
+    transition: none;
+  }
+}
