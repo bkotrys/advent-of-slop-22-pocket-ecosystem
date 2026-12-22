@@ -4,6 +4,7 @@ import { V, PI, TAU, mix, random, texture } from './material';
 import { island } from './island';
 import { shallows } from './stream';
 import { springs } from './springs';
+import { thicket } from './thicket';
 import type { Block } from './travel';
 import { landmarks } from './landmarks';
 import { houses } from './life';
@@ -485,7 +486,7 @@ function canopy(r: number, l: number, obstacles: Block[]) {
   return group;
 }
 function skyDome(r: number) {
-  const env = texture(houses[r]!.code);
+  const env = texture(r === 0 ? 'hollow' : houses[r]!.code);
   const high = { value: 0 },
     west = { value: texture('tide') },
     east = { value: texture('cinder') },
@@ -514,14 +515,14 @@ function skyDome(r: number) {
       vec3 v=normalize(dir);
       float a=atan(v.x,-v.z);
       float y=asin(v.y);
-      vec2 uv=vec2(.5+a*.4774648,.455+y*.986);
+      vec2 uv=vec2(.5+a*.4774648,.455+.54*tanh(y*1.78));
       uv=clamp(uv,vec2(-2.,.006),vec2(2.,.995));
       float zone=longitude+v.x*9.;
       vec3 c=texture2D(photo,uv).rgb;
       float cold=smoothstep(12.,29.,-zone),hot=smoothstep(13.,29.,zone);
       c=mix(c,texture2D(west,uv).rgb,cold);
       c=mix(c,texture2D(east,uv).rgb,hot);
-      float p=smoothstep(.31,1.29,y);
+      float p=smoothstep(.41,1.26,y);
       vec3 zenith=mix(vec3(.113,.263,.335),vec3(.061,.201,.48),cold);
       c=mix(c,mix(zenith,vec3(.386,.117,.071),hot),p*.93);
       c=mix(c,vec3(.082,.156,.223),smoothstep(.26,.66,-y));
@@ -610,11 +611,13 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     pocket = island(),
     relief = landmarks(obstacles),
     vents = springs(obstacles),
+    fronds = thicket(),
     grass = ribbons(r, l),
     weather = air(r);
   group.add(
     pocket.g,
     vents.group,
+    fronds.group,
     relief.group,
     shoals.group,
     sky.mesh,
@@ -677,8 +680,9 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     sky.mesh.position.copy(eye);
     sky.exposure.value = 0.19 + energy * 1.03;
     sky.night.value = dusk;
+    scene.userData.daylight = clamp(energy) * (1 - dusk * 0.96);
     sky.glory.value = gift ? 1 : dusk * 0.47;
-    mist.density = (0.018 + moisture * 0.0046 + (rain ? 0.008 : 0)) * (1 - 0.941 * high);
+    mist.density = (0.011 + moisture * 0.0032 + (rain ? 0.006 : 0)) * (1 - 0.941 * high);
     mist.color
       .copy(dawn)
       .lerp(ice, west * 0.86)
@@ -687,10 +691,11 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
       .lerp(dark, dusk);
     river.t.value = t;
     grass.time.value = t;
+    fronds.time.value = t;
     (grass.mesh.material as T.MeshStandardMaterial).color.setScalar(0.54 + 0.46 * clamp(moisture));
     if (sun.shadow.needsUpdate)
       sun.target.position.set(Math.round(eye.x * 6) / 6, eye.y, Math.round(eye.z * 6) / 6);
-    sun.position.copy(sun.target.position).add(new V(-15, 21, -11));
+    sun.position.copy(sun.target.position).add(new V(-18, 19, -14));
     sun.intensity = (1.61 + energy * 4.62) * (1 - 0.83 * dusk);
     sun.color
       .copy(sunColor)

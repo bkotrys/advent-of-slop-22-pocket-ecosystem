@@ -8,6 +8,7 @@ import { Pilot, origin } from './navigation';
 import { school } from './migration';
 import { Territory, type Actor } from './territory';
 import { Colony } from './symbiosis';
+import { scout } from './scout';
 import { approach, flight } from './travel';
 
 const { hypot } = Math;
@@ -22,6 +23,7 @@ export class Habitat {
   available = new Map<number, Colony>();
   cull = gather(this.world.group);
   swarm = school(0, 1);
+  scout = scout();
   focus?: Actor;
   guide?: Actor;
   picked?: Actor;
@@ -49,7 +51,7 @@ export class Habitat {
     this.scene.environment = probe();
     this.scene.environmentIntensity = 0.41;
     this.scene.background = new T.Color('#153a4a');
-    this.scene.add(this.world.group, this.swarm.mesh, this.waypoint, this.lantern);
+    this.scene.add(this.world.group, this.swarm.mesh, this.waypoint, this.lantern, this.scout.cloud);
     this.pilot.solids = this.world.obstacles;
     this.pilot.restore(origin);
     this.ensure(0);
@@ -126,6 +128,7 @@ export class Habitat {
               })[0];
     if (!host?.back) return;
     this.stop();
+    this.pilot.opening = false;
     this.pilot.lift = 0;
     this.guide = this.riding = host;
     this.boarding = true;
@@ -151,6 +154,7 @@ export class Habitat {
   }
   track(a: Actor, e: Ecology) {
     this.stop();
+    this.pilot.opening = false;
     this.pilot.lift = 0;
     this.guide = a;
     this.ranges.get(life[a.id]!.realm)!.stream.touch(a.origin, this.clock);
@@ -160,6 +164,32 @@ export class Habitat {
     let best = Infinity,
       match: Actor | undefined;
     const cam = this.camera;
+    if (this.scout.cloud.visible) {
+      const host = this.ranges.get(0)!.actors.find((a) => a.id === 1 && a.index === 0)!;
+      if (host.group.visible && host.distance < 9) {
+        const head = host.group.getObjectByName('move2')!;
+        // The eyes project well outside the torso silhouette in the opening.
+        for (const side of [-1, 1]) {
+          const eye = head.localToWorld(new V(0.221, 0.059, 0.329 * side));
+          const distance = cam.position.distanceTo(eye);
+          eye.project(cam);
+          const radius = Math.max(15, (0.21 * innerHeight * cam.projectionMatrix.elements[5]!) / distance);
+          if (
+            eye.z > 0 &&
+            eye.z < 1 &&
+            hypot((0.5 + 0.5 * eye.x) * innerWidth - x, (0.5 - 0.5 * eye.y) * innerHeight - y) < radius
+          )
+            return host;
+        }
+      }
+      const screen = this.scout.group.position.clone().project(cam);
+      if (
+        screen.z < 1 &&
+        hypot((0.5 + 0.5 * screen.x) * innerWidth - x, (0.5 - 0.5 * screen.y) * innerHeight - y) <
+          Math.max(28, 0.053 * innerHeight)
+      )
+        return host;
+    }
     this.markers.setFromCamera(new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), cam);
     for (const a of this.actors) {
       if (!a.group.visible || a.screen.z > 1 || a.screen.z < 0 || a.distance > 47) continue;
@@ -182,6 +212,7 @@ export class Habitat {
     }
     if (this.immersed) return;
     this.release();
+    this.pilot.opening = false;
     const goal = this.pilot.point(x, y, w, h);
     goal.x = clamp(goal.x, -boundary, boundary);
     goal.z = clamp(goal.z, -boundary, boundary);
@@ -197,11 +228,18 @@ export class Habitat {
     const eye = cam.position.clone();
     const length = eye.distanceTo(focus);
     const { along, rise } = flight(this.skin, length);
-    eye.lerp(pos, along);
-    eye.y += rise;
+    // A frontal approach must curve around the sensory fan. Use the
+    // animal's own forward axis so the same path also works as it turns.
+    const forward = new V(1, 0, 0).transformDirection(back.matrixWorld);
+    forward.y = 0;
+    forward.normalize();
+    const fromHead = clamp(eye.clone().sub(focus).dot(forward) * 0.51 + 0.27);
+    const around = fromHead * Math.min(2.17, length * 0.62) * 6.75 * along * (1 - along) ** 2;
+    eye.lerp(pos, along).addScaledVector(forward, -around);
+    eye.y += rise + around * 0.24;
     const aim = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(eye, focus, new V(0, 1, 0)));
     cam.position.copy(eye);
-    cam.quaternion.slerp(aim, ease(clamp(this.skin / 0.53)));
+    cam.quaternion.slerp(aim, ease(clamp(this.skin / 0.41)));
     cam.near = mix(0.041, 0.0021, ease(clamp(this.skin * 1.78)));
     cam.fov = mix(cam.fov, w < h ? 64 : 53, ratio);
     cam.updateProjectionMatrix();
@@ -240,12 +278,28 @@ export class Habitat {
       const top = range.frame(t, step, e, Number(running), this.guide, this.skin > 0.4 || this.pilot.sky > 0.32);
       if (range.realm === 0) this.swarm.frame(t, step, e.nutrient(0, 1), top, range.order, range.stream.food(t));
     }
+    const hero = this.ranges.get(0)!.actors.find((q) => q.id === 1 && !q.index)!;
+    this.scout.frame(t, hero.group.getObjectByName('move2')!, hero.back!, this.skin, hero.distance);
+    this.pilot.watch(t, w, h);
     this.order = this.ranges.get(this.realm)?.order ?? 0;
     if (this.guide && !this.guide.alive) this.release();
     const reach = this.guide ? Math.max(3.1, this.guide.scale * 3.14) * (w < h ? 1.27 : 1) : 3;
     this.camera.near = 0.041;
     this.pilot.update(dt, zoom, w, h, this.guide?.origin, reach);
     this.focusDistance = this.guide?.distance ?? this.focus?.distance ?? Math.max(7.23, this.pilot.above + 1.6);
+    if (this.pilot.sky < 0.001 && !this.immersed) {
+      const large = hero;
+      if (large && large.distance < 8 && large.group.visible && (!this.guide || this.guide === large)) {
+        const face = large.group.getObjectByName('move2')!;
+        const point = face.localToWorld(new V(0.221, 0.059, 0.329));
+        const d = this.camera.position.distanceTo(point);
+        const center = point.project(this.camera);
+        const strength =
+          (1 - ease(clamp((large.distance - 4.9) / 2.69))) *
+          (1 - ease(clamp((Math.max(Math.abs(center.x), Math.abs(center.y)) - 0.64) / 0.44)));
+        if (center.z < 1 && center.z > 0) this.focusDistance = mix(this.focusDistance, d, strength);
+      }
+    }
     if (this.pilot.sky > 0.001) this.focusDistance = this.pilot.depth;
     if (this.skin > 0) this.ride(w, h, dt, e);
     // Reuse a single glow, keeping shader variants stable while the god

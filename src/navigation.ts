@@ -20,7 +20,7 @@ export const moveKeys = new Set([
   'q',
   'shift',
 ]);
-export const origin: Coordinate = { x: 0.37, z: 8.67, yaw: -0.031, look: 0.008, above: 0 };
+export const origin: Coordinate = { x: 2.49, z: 5.26, yaw: -0.527, look: 0.081, above: 1.02 };
 export class Pilot {
   solids: Block[] = [];
   pos = new V(0, 2.1, 9);
@@ -36,6 +36,27 @@ export class Pilot {
   sky = 0;
   depth = 7;
   landing = false;
+  opening = false;
+  watch(time: number, w: number, h: number) {
+    if (!this.opening) return;
+    if (this.keys.size || this.destination || this.lift > 0 || this.stick.lengthSq() > 0) {
+      this.opening = false;
+      return;
+    }
+    const portrait = clamp((0.88 - w / h) / 0.43);
+    const ride = ease(clamp((time - 2.54) / 5.71));
+    const attention = Math.sin(ride * PI);
+    if (this.calm) {
+      this.opening = false;
+      return;
+    }
+    this.pos.x = mix(origin.x, 0.38, ride) - 0.221 * attention;
+    this.pos.z = mix(origin.z + 1.23 * portrait, 8.29, ride);
+    this.above = mix(origin.above, 0.28, ride) + 0.35 * attention;
+    this.targetYaw = mix(origin.yaw + 0.201 * portrait, -0.061, ride);
+    this.targetLook = mix(origin.look, -0.044, ride) - 0.13 * attention;
+    if (ride === 1) this.opening = false;
+  }
   lift = 0;
   inclination = 0.826;
   camera = new T.PerspectiveCamera(61, 1, 0.041, 690);
@@ -46,13 +67,16 @@ export class Pilot {
     return { x: this.pos.x, z: this.pos.z, look: this.look, yaw: this.yaw, above: this.above };
   }
   restore(loc: Coordinate) {
-    this.targetYaw = this.yaw = loc.yaw;
+    this.targetYaw = this.yaw =
+      loc.yaw + (loc === origin ? 0.201 * clamp((0.88 - innerWidth / innerHeight) / 0.43) : 0);
     this.targetLook = this.look = loc.look;
     this.above = loc.above;
     this.lift = this.sky = 0;
-    const z = loc.z + (loc === origin ? clamp((0.69 - innerWidth / innerHeight) * 5.24, 0, 1.24) : 0);
+    this.opening = loc === origin;
+    const z = loc.z + (loc === origin ? 1.23 * clamp((0.88 - innerWidth / innerHeight) / 0.43) : 0);
     this.pos.set(loc.x, height(loc.x, z) + 1.97 + loc.above, z);
     this.stop();
+    this.update(0, 0, innerWidth, innerHeight, undefined);
   }
   stop() {
     this.keys.clear();
@@ -62,6 +86,7 @@ export class Pilot {
     this.velocity.set(0, 0, 0);
   }
   drag(dx: number, dy: number) {
+    this.opening = false;
     if (this.sky > 0.2) this.inclination = clamp(this.inclination + dy * 0.004, 0.19, 1.42);
     this.targetYaw -= dx * this.camera.fov * 0.000079;
     if (this.sky <= 0.2) this.targetLook = clamp(this.targetLook + dy * this.camera.fov * 0.000075, -1.34, 1.42);

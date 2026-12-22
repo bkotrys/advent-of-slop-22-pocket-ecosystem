@@ -68,6 +68,7 @@ function deeper() {
 function magnify(amount: number, x: number, y: number) {
   if (!amount) return;
   if (site instanceof Habitat) {
+    site.pilot.opening = false;
     if (site.immersed) {
       if (!site.onboard) {
         if (amount < -0.17) site.leave();
@@ -82,7 +83,7 @@ function magnify(amount: number, x: number, y: number) {
       site.pilot.lift = clamp(site.pilot.lift - amount * 0.34);
       return;
     }
-    if (amount > 0 && goal < 0.1 && !site.guide && site.pilot.above < 0.3) {
+    if (amount > 0 && goal < 0.1 && !site.guide) {
       const a = site.nearest(x, y, true);
       if (a) site.track(a, e);
     }
@@ -175,6 +176,7 @@ function gestureEnd() {
 }
 canvas.onpointerdown = (ev) => {
   if (ev.button !== 0) return;
+  if (site instanceof Habitat) site.pilot.opening = false;
   canvas.setPointerCapture(ev.pointerId);
   const x = ev.clientX,
     y = ev.clientY;

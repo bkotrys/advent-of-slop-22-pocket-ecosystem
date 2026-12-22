@@ -2,7 +2,7 @@
 
 [Explore Vaelis](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/) · [Advent of AI Slop, day 22](https://advent-of-slop.quesma.com/)
 
-Vaelis is a miniature island suspended in a thin atmosphere. A six-legged grazer crosses the clearing in front of you. Take a closer look at its back.
+Vaelis is a miniature island suspended in a thin atmosphere. An amber-winged visitor lands on a grazer’s nose. Follow the trail of pollen to a colony living in the folds of its back.
 
 | To explore | Use |
 | --- | --- |
@@ -28,9 +28,9 @@ One local day takes five seconds. The simulation pauses in a hidden tab. The bro
 
 ## How it was made
 
-Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera approaches a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
+Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera approaches a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **98,240,141 text tokens** for this entry from 06:31 to 10:55 UTC on 22 December 2026. Of the 97,994,228 input tokens, 97,102,560 were cached and 891,668 were uncached. Output accounted for 245,913 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **112,811,462 text tokens** for this entry from 06:31 to 11:16 UTC on 22 December 2026. Of the 112,540,457 input tokens, 111,514,215 were cached and 1,026,242 were uncached. Output accounted for 271,005 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 

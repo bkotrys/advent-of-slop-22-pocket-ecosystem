@@ -340,6 +340,44 @@ export function design(id: number) {
     add(g, mesh, '#ffffff', [0, 0, 0], shellMaterial);
   }
   function antlers() {
+    const velvet = texture('velvet');
+    velvet.wrapS = velvet.wrapT = T.MirroredRepeatWrapping;
+    velvet.anisotropy = 8;
+    const flesh = new T.MeshPhysicalMaterial({
+      map: velvet,
+      bumpMap: velvet,
+      bumpScale: 0.0054,
+      clearcoat: 0.39,
+      clearcoatRoughness: 0.201,
+      roughness: 0.37,
+      metalness: 0.09,
+      iridescence: 0.29,
+      side: T.DoubleSide,
+      color: r === 1 ? 0xc0eaff : r === 2 ? 0xf88153 : 0xffffff,
+      emissiveMap: velvet,
+      emissive: 0x9de6f8,
+      emissiveIntensity: 0.39,
+    });
+    flesh.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+        #include <map_fragment>
+        vec3 pore=texture2D(map,vMapUv*4.18).rgb;
+        diffuseColor.rgb*=1.24+.92*pore;
+      `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        float fres=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+        float glow=pow(fres,2.1)*max(.0,dot(normal,normalize(vec3(-.69,.67,.1))));
+        outgoingLight+=vec3(.71,.64,.31)*glow*.92;
+        #include <opaque_fragment>
+      `,
+        );
+    };
     const bodyRig = joint(root, [0, 0.884, 0], (o, t, w, feed) => {
       o.position.y = 0.883 + 0.024 * Math.sin(2 * w) + 0.013 * Math.sin(t * 1.87) - 0.083 * feed;
       o.rotation.z = 0.049 * Math.sin(w + 1) - 0.113 * feed;
@@ -381,53 +419,295 @@ export function design(id: number) {
         [0.236, 0.491, 0],
         [0.467, 0.664, 0],
       ],
-      [0.216, 0.198, 0.111, 0.134],
-      shellMaterial,
-      15,
-      20,
+      [0.248, 0.208, 0.188, 0.225],
+      flesh,
+      32,
+      24,
     );
     const head = joint(neck, [0.467, 0.65, 0], (o, t, _w, feed) => {
       o.rotation.z = -0.18 + 0.07 * Math.sin(t * 2.1) - feed * 0.41;
-      o.rotation.y = 0.23 * Math.cos(t * 1.6);
+      o.rotation.y = -0.209 + 0.153 * Math.cos(t * 0.98);
     });
-    carapace(head, 0.689, 0.189, 0.151, 0.063);
-    // The pair of compound eyes close in sequence. Two smaller light
-    // receptors under each brow stay open when the animal feeds.
+    // A broad skull with fleshy orbital ridges narrows into a beak.
+    // Parametric skin follows the cheek and extends underneath the lower jaw.
+    const mantle = (u: number, v: number): P => {
+      const a = u * TAU,
+        f = Math.sin(v * PI) ** 0.49;
+      const ridge = 0.013 * Math.sin(13 * a + 0.66 * Math.cos(8 * v)) + 0.018 * Math.sin(46 * v);
+      const q = 1 - 0.32 * Math.exp(-((v - 0.9) ** 2) / 0.015);
+      const span = (0.254 + 0.068 * v) * f * q;
+      const upper = Math.cos(a);
+      return [
+        v * 0.957 - 0.384,
+        0.041 - 0.075 * v + 0.06 * f + upper * span * (0.88 + ridge) + 0.017 * Math.cos(4 * a) * f,
+        Math.sin(a) * span * (1 + ridge),
+      ];
+    };
+    add(head, patch(66, 57, mantle), '#ffffff', [0, 0, 0], flesh);
+    const jaw = joint(head, [0.083, -0.085, 0], (o, t, _w, feed) => {
+      o.rotation.z = -0.071 - 0.047 * Math.sin(2.4 * t) - feed * (0.21 + 0.171 * Math.sin(t * 5));
+    });
+    oval(jaw, '#ffffff', [0.184, -0.068, 0], [0.274, 0.113, 0.201], flesh, 34);
+    const irisMap = texture('ocellus');
+    const pigment = new T.MeshStandardMaterial({
+      map: irisMap,
+      emissiveMap: irisMap,
+      emissive: 0xffcf88,
+      emissiveIntensity: 0.39,
+      side: T.DoubleSide,
+      roughness: 0.56,
+    });
+    pigment.onBeforeCompile = (shader) => {
+      shader.uniforms.vaCanopy = { value: texture('hollow') };
+      shader.fragmentShader =
+        'uniform sampler2D vaCanopy;\n' +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+        vec2 d=vMapUv-.5;
+        float falloff=smoothstep(.15,.472,length(d));
+        float shade=smoothstep(.06,.327,d.y);
+        vec3 ray=reflect(-normalize(vViewPosition),normal);
+        vec3 leaves=texture2D(vaCanopy,vec2(.46,.51)+vec2(.236,.392)*ray.xy).rgb;
+        outgoingLight*=.92*(1.-.81*falloff)*(1.-.83*shade);
+        outgoingLight+=leaves*(.15+.46*shade);
+        #include <opaque_fragment>
+      `,
+        );
+    };
+    const tissue = texture('lamella');
+    const crest = new T.MeshPhysicalMaterial({
+      map: tissue,
+      bumpMap: tissue,
+      bumpScale: 0.0018,
+      roughness: 0.41,
+      metalness: 0.097,
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: true,
+      opacity: 0.91,
+      emissive: 0xf39448,
+      emissiveMap: tissue,
+      emissiveIntensity: 0.59,
+    });
+    crest.forceSinglePass = true;
+    crest.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+          float u=vMapUv.x,v=vMapUv.y;
+          float stain=texture2D(map,vMapUv*vec2(1.7,1.8)).r;
+          vec3 colour=mix(vec3(.146,.119,.086),vec3(1.,.714,.48),smoothstep(.0,.79,v));
+          outgoingLight*=colour*(.66+.48*stain);
+          outgoingLight+=vec3(.59,.172,.028)*pow(v,3.)*pow(stain,2.);
+          diffuseColor.a=.69+.21*stain;
+          #include <opaque_fragment>
+       `,
+      );
+    };
+    const lens = new T.MeshPhysicalMaterial({
+      color: 0x9acae3,
+      opacity: 0.102,
+      transparent: true,
+      metalness: 0.08,
+      roughness: 0.066,
+      clearcoat: 1,
+      clearcoatRoughness: 0.047,
+      envMapIntensity: 2,
+      depthWrite: false,
+      side: T.DoubleSide,
+    });
+    lens.forceSinglePass = true;
+    const grain = random(5193 + r);
     for (const sign of [-1, 1]) {
-      const root = joint(head, [0.167, 0.051, 0.172 * sign], (o, t) => {
-        const blink = Math.pow(Math.max(0, Math.cos(t * 1.14 + 0.047 * sign)), 141);
-        o.scale.y = 1 - blink * 0.931;
-        o.rotation.z = -0.37;
+      const root = joint(head, [0.217, 0.058, 0.241 * sign], (o, t) => {
+        o.scale.set(0.912, 0.889, 0.893);
+        o.rotation.y = 0.35 * sign;
+        o.rotation.z = -0.143 + 0.006 * Math.cos(t * 1.7);
       });
-      oval(root, dark, [0, 0, 0], [0.12, 0.089, 0.073], skin, 23);
-      oval(root, '#03111b', [0.003, 0, 0.031 * sign], [0.103, 0.076, 0.064], skin, 26);
-      const iris = joint(root, [0.023, 0, 0.079 * sign], (o, t) => {
-        o.position.x = 0.019 + 0.011 * Math.tanh(3 * Math.sin(t * 1.41 + sign * 0.2));
-        o.position.y = 0.003 + 0.009 * Math.sin(t * 0.73);
-      });
-      const ring = patch(61, 5, (u, v) => {
-        const phi = u * TAU;
-        const radius = 0.48 + 0.49 * v + 0.061 * Math.cos(23 * phi);
+      // Surrounding folds stay fixed as the cornea follows the observer.
+      const orbit = (u: number, v: number): P => {
+        const a = u * TAU;
+        const k = 1 + 0.184 * v + 0.026 * Math.sin(16 * a) * v;
         return [
-          0.056 * radius * Math.cos(phi),
-          0.052 * radius * Math.sin(phi),
-          sign * (0.019 - 0.014 * radius ** 2),
+          0.167 * k * Math.cos(a),
+          0.149 * k * Math.sin(a),
+          sign * (0.063 - 0.128 * v * v + 0.013 * Math.cos(3 * a) * v),
         ];
+      };
+      add(root, patch(58, 12, orbit), '#ffffff', [0, 0, 0], flesh);
+      const eye = joint(root, [0, 0, 0], (o, t) => {
+        o.rotation.y = 0.101 * sign * Math.tanh(4 * Math.sin(t * 0.92 + 0.53));
+        o.rotation.x = 0.066 * sign * Math.sin(t * 1.82);
       });
-      add(iris, ring, r === 2 ? '#f38b31' : r === 1 ? '#96cadb' : '#289588', [0, 0, 0], bright);
-      oval(iris, '#030612', [0.004, 0, 0.013 * sign], [0.018, 0.046, 0.017], skin, 19);
-      oval(iris, '#efffff', [0.021, 0.034, 0.024 * sign], [0.011, 0.006, 0.006], bright, 9);
-      oval(root, ivory, [0.01, 0, 0.027 * sign], [0.104, 0.081, 0.083], glass, 20);
+      oval(eye, '#02131b', [0, 0, 0.033 * sign], [0.173, 0.152, 0.093], skin, 35);
+      const curved = (u: number, v: number, extra = 0): P => {
+        const phi = TAU * u;
+        const w = 0.179 * v;
+        return [
+          w * Math.cos(phi),
+          0.89 * w * Math.sin(phi),
+          sign * (0.149 + extra - 0.079 * v ** 2 - 0.012 * v ** 5),
+        ];
+      };
+      const disc = patch(64, 18, curved);
+      const uv = disc.attributes.uv!;
+      for (let i = 0; i < uv.count; i++) {
+        const a = uv.getX(i) * TAU,
+          v = uv.getY(i);
+        uv.setXY(i, 0.5 + 0.483 * v * Math.cos(a), 0.5 + 0.483 * v * Math.sin(a));
+      }
+      add(eye, disc, '#ffffff', [0, 0, 0], pigment);
+      add(
+        eye,
+        patch(56, 16, (u, v) => curved(u, v, 0.005 + 0.011 * (1 - v * v))),
+        '#ffffff',
+        [0, 0, 0],
+        lens,
+      );
+      for (const half of [-1, 1]) {
+        const lid = joint(root, [0, 0, 0], (o, t) => {
+          const close = Math.pow(Math.max(0, Math.cos(t * 1.41 + 1.39 + 0.031 * sign)), 76);
+          o.rotation.x = sign * half * (close * (half > 0 ? 0.9 : 1.06) + 0.024 * Math.sin(t * 1.74));
+        });
+        const edge = (u: number, v: number): P => {
+          const theta = (u - 0.5) * PI;
+          const arc = (half > 0 ? 0.847 : 0.927) + v * 1.08 + 0.096 * Math.cos(u * 6.44);
+          const q = Math.cos(theta);
+          return [
+            0.198 * Math.sin(theta),
+            half * 0.181 * q * Math.sin(arc),
+            sign * (0.202 * q * Math.cos(arc) + 0.023),
+          ];
+        };
+        add(lid, patch(37, 13, edge), '#ffffff', [0, 0, 0], flesh);
+        const fold = Array.from({ length: 25 }, (_, i) => edge(i / 24, 0));
+        line(lid, '#304443', fold, [0.004, 0.012, 0.014, 0.006, 0.003], skin, 7, 26);
+      }
+      for (const [x, y, size] of [
+        [-0.068, 0.058, 0.009],
+        [-0.086, 0.049, 0.004],
+        [0.096, -0.059, 0.002],
+      ] as const) {
+        const d = Math.hypot(x / 0.179, y / 0.159);
+        const z = curved(0, d, 0.012 + 0.009 * (1 - d * d))[2];
+        oval(eye, '#ecffff', [x, y, z], [size, size * 0.63, size * 0.51], bright, 10).rotation.z = 0.73 * sign;
+      }
+      for (let i = 0; i < 3; i++) {
+        const arc = Array.from({ length: 24 }, (_, j): P => {
+          const v = j / 23,
+            a = PI * (v * 1.37 - 0.13);
+          return [
+            (0.172 + i * 0.02) * Math.cos(a) - i * 0.019,
+            0.158 * Math.sin(a) + i * 0.019,
+            sign * (0.06 + i * 0.003 + 0.013 * Math.sin(v * 9)),
+          ];
+        });
+        line(root, ash, arc, [0.003, 0.015, 0.022 - i * 0.005, 0.013, 0.001], i === 1 ? skin : flesh, 7, 26);
+      }
+      // Fine backward-facing barbels are rooted in the brow, each with a
+      // clear dew bead or a copper-tipped photoreceptor at its base.
+      for (let i = 0; i < 27; i++) {
+        const a = 0.27 + i * 0.097;
+        const x = 0.191 * Math.cos(a),
+          y = 0.182 * Math.sin(a),
+          z = 0.059 * sign;
+        const size = 0.009 + 0.028 * grain() ** 3;
+        line(
+          root,
+          ash,
+          [
+            [x, y, z],
+            [x - size * 0.54, y + 0.024, z + 0.022 * sign],
+            [x - size * 1.47, y + 0.039 + size, z + 0.023 * sign],
+          ],
+          [0.004, 0.003, 0.0004],
+          flesh,
+          4,
+          5,
+        );
+        if (i % 3 === 0)
+          oval(root, i % 2 ? ivory : moonlight, [x, y, z + sign * 0.011], [0.007, 0.006, 0.005], bright, 7);
+      }
+      // Nasal slits and a double ridge along the mandible.
+      const slit = oval(head, '#020a0b', [0.475, 0.014, 0.091 * sign], [0.069, 0.023, 0.021], skin, 18);
+      slit.rotation.y = 0.41 * sign;
+      line(
+        head,
+        ivory,
+        [
+          [0.399, 0.047, 0.155 * sign],
+          [0.484, 0.034, 0.099 * sign],
+          [0.533, 0.016, 0.047 * sign],
+        ],
+        [0.007, 0.013, 0.004],
+        flesh,
+        8,
+        11,
+      );
       for (let j = 0; j < 2; j++) {
-        oval(
-          head,
-          moonlight,
-          [-0.019 - j * 0.052, 0.053 + j * 0.031, 0.184 * sign],
-          [0.031, 0.02, 0.021],
-          bright,
+        line(
+          jaw,
+          j ? ash : dark,
+          [
+            [0.448, 0.014 - 0.028 * j, 0.047 * sign],
+            [0.361, 0.038 - 0.028 * j, 0.131 * sign],
+            [0.251, 0.039 - 0.028 * j, 0.205 * sign],
+            [0.043, 0.081 - 0.028 * j, 0.214 * sign],
+          ],
+          [0.008, 0.015, 0.013, 0.003],
+          flesh,
+          7,
+          13,
+        );
+      }
+      for (let j = 0; j < 6; j++) {
+        const x = -0.009 - 0.056 * j;
+        const y = 0.058 + 0.036 * Math.sin(j * 0.91);
+        const p = joint(head, [x, y, 0.242 * sign], (o, t) => {
+          o.rotation.x = sign * (0.139 * Math.sin(t * 2.39 - j * 0.61) + 0.057);
+        });
+        line(
+          p,
+          ash,
+          [
+            [0, 0.087, -0.106 * sign],
+            [-0.086, 0.079, 0.011 * sign],
+            [-0.097, -0.058, 0.061 * sign],
+            [-0.021, -0.177, 0.043 * sign],
+          ],
+          [0.021, 0.039, 0.037, 0.002],
+          flesh,
+          9,
           12,
         );
-        oval(head, dark, [-0.019 - j * 0.052, 0.053 + j * 0.031, 0.197 * sign], [0.017, 0.016, 0.017], skin, 12);
+        line(
+          p,
+          moonlight,
+          [
+            [-0.055, 0.052, 0.041 * sign],
+            [-0.079, -0.026, 0.061 * sign],
+            [-0.061, -0.099, 0.054 * sign],
+          ],
+          [0.001, 0.008, 0.001],
+          bright,
+          5,
+          8,
+        );
+      }
+      for (let j = 0; j < 143; j++) {
+        const u = (0.052 + 0.377 * grain()) * sign,
+          v = 0.09 + 0.84 * grain();
+        const point = mantle(u, v);
+        const k = 0.003 + 0.014 * grain() ** 4;
+        oval(
+          head,
+          j % 13 === 0 ? moonlight : ash,
+          point,
+          [1.34 * k, k * 0.94, k * 0.73],
+          j % 13 === 0 ? bright : flesh,
+          6,
+        );
       }
       for (let j = 0; j < 7; j++) {
         const x = 0.033 - 0.051 * j;
@@ -440,18 +720,19 @@ export function design(id: number) {
             [0.231 + x, 0.474 - 0.057 * j, 0.221 * sign],
             [0.154 + x, 0.534 - 0.064 * j, 0.216 * sign],
           ],
-          [0.031, 0.056, 0.031, 0.002],
-          j % 3 ? shellMaterial : sail,
-          8,
-          7,
+          [0.033, 0.054, 0.03, 0.002],
+          flesh,
+          10,
+          9,
         );
       }
     }
     for (const a of [-1, 1]) {
       // An arched resonator with a luminous living membrane stretched between its ribs.
-      const fan = joint(head, [-0.021, 0.067, 0.067 * a], (o, t, _w, feed) => {
+      const fan = joint(head, [-0.134, 0.079, 0.102 * a], (o, t, _w, feed) => {
         o.rotation.x = a * (0.041 * Math.sin(t * 1.53) - 0.28 * feed);
-        o.rotation.z = 0.075 * Math.cos(t * 1.91);
+        o.rotation.z = 0.37 + 0.113 * Math.cos(t * 1.41);
+        o.scale.set(0.92, 0.93, 0.91);
       });
       const edge = (u: number, v: number): P => {
         const blade = 0.63 + 0.159 * Math.cos(u * 5.73) + 0.16 * Math.sin(u * PI) + 0.028 * Math.cos(63 * u);
@@ -507,17 +788,17 @@ export function design(id: number) {
         }
         oval(fan, '#c7ffff', [-0.081, 0.067, 0.145 * a], [0.146, 0.17, 0.086], glass, 16);
       } else {
-        add(fan, patch(70, 9, edge), '#ffffff', [0, 0, 0], sail);
+        add(fan, patch(86, 23, edge), '#ffffff', [0, 0, 0], crest);
         for (let k = 0; k <= 14; k++) {
           const u = k / 14;
           line(
             fan,
             k % 4 === 0 ? ivory : dark,
-            [edge(u, 0.06), edge(u, 0.51), edge(u, 0.9), edge(u, 1.19 + 0.062 * Math.cos(u * 54))],
-            [0.021, 0.013, 0.008, 0.001],
-            skin,
-            5,
+            [edge(u, 0.06), edge(u, 0.51), edge(u, 0.9), edge(u, 1.06 + 0.042 * Math.cos(u * 54))],
+            [0.017, 0.0087, 0.0049, 0.0006],
+            flesh,
             7,
+            14,
           );
           const tip = edge(u, 0.911);
           oval(fan, light, tip, [0.009, 0.019, 0.012], bright, 7);
@@ -525,19 +806,19 @@ export function design(id: number) {
       }
       for (let j = 0; j < 5; j++) {
         const phase = j * 1.75;
-        const feel = joint(head, [0.181, -0.059, a * (0.048 + j * 0.016)], (o, t, _w, feed) => {
+        const feel = joint(jaw, [0.219, -0.083, a * (0.076 + j * 0.017)], (o, t, _w, feed) => {
           o.rotation.z = 0.14 * Math.sin(t * (1.36 + feed * 2.47) + phase);
           o.rotation.x = a * (0.21 * Math.sin(t * 1.13 + phase) + 0.17 * feed);
         });
-        const tip: P = [0.278 + 0.071 * j, -0.29 + 0.046 * j, a * (0.121 + j * 0.041)];
+        const tip: P = [0.364 + 0.081 * j, -0.396 + 0.061 * j, a * (0.162 + j * 0.067)];
         line(
           feel,
           ivory,
           [[0, 0, 0], [0.144, -0.016, 0.071 * a], [0.265, -0.157, 0.112 * a], tip],
-          [0.047, 0.031, 0.011, 0.002],
-          shellMaterial,
-          6,
-          9,
+          [0.043, 0.021, 0.009, 0.001],
+          flesh,
+          8,
+          16,
         );
         oval(feel, moonlight, tip, [0.011, 0.012, 0.011], bright, 7);
       }

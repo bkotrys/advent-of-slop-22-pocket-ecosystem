@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { base, deity, houses, life } from './life';
 import { clamp, type Ecology } from './ecology';
-import { TAU, V, damp, soft, mix, random } from './material';
+import { TAU, V, damp, soft, mix, random, ease } from './material';
 import { design, type Model } from './animals';
 import { height } from './wilderness';
 import { Pilot, wrap } from './navigation';
@@ -230,7 +230,10 @@ export class Territory {
     const p = a.group.position,
       fly = a.hover > 0,
       still = !fly && j === 0;
-    const phase = t * [0.14, j === 1 && !k ? 0.179 : 0.28, 0.39, 0.109][j]! + a.phase;
+    const main = this.realm === 0 && j === 1 && !k;
+    const wake = main ? ease(clamp((t - 6.46) / 3.41)) : 1;
+    const phase =
+      (main ? Math.max(0, t - 6.72) : t) * [0.14, j === 1 && !k ? 0.179 : 0.28, 0.39, 0.109][j]! + a.phase;
     const radius = (still ? 0 : 1) * (k === 0 && j === 1 ? 1.67 : 2.81) * (j === 2 ? 2.14 : j === 3 ? 1.91 : 1);
     let x = a.home.x + radius * sin(phase),
       z = a.home.z + 0.69 * radius * cos(phase);
@@ -303,11 +306,17 @@ export class Territory {
         h = mix(h, 3.8 + 1.41 * sin(t * 0.61 + k), answer);
       }
     }
+    if (wake < 1 && a.scared < 0.01) {
+      // The visitor needs to settle before the host turns to feed.
+      x = mix(a.home.x + radius * sin(a.phase), x, wake);
+      z = mix(a.home.z + 0.69 * radius * cos(a.phase), z, wake);
+      feed *= wake;
+    }
     const floor = height(x, z);
     const y = fly ? Math.max(-0.29, floor) + h : floor;
     if (a.first) {
       p.set(x, y, z);
-      a.group.rotation.y = still ? a.phase : Math.atan2(0.69 * sin(phase), cos(phase));
+      a.group.rotation.y = main && t < 5 ? -0.14 : still ? a.phase : Math.atan2(0.69 * sin(phase), cos(phase));
       a.first = false;
     }
     const dx = x - p.x,
@@ -315,7 +324,11 @@ export class Territory {
     if (!still && speed) {
       const look = feed > 0.65 && food ? Math.atan2(p.z - food.origin.z, food.origin.x - p.x) : Math.atan2(-dz, dx);
       const turn = wrap(look - a.group.rotation.y);
-      if (hypot(dx, dz) > 0.001 || feed > 0.65) a.group.rotation.y += turn * (1 - Math.exp(-dt * 5.7));
+      if (hypot(dx, dz) > 0.001 || feed > 0.65) {
+        const rate = j === 1 ? (a.scared > 0.26 ? 2.54 : 1.04) : 6.8;
+        const limit = rate * dt;
+        a.group.rotation.y += clamp(turn * (1 - Math.exp(-dt * 5.7)), -limit, limit);
+      }
       const prev = p.clone();
       const factor = 1 - Math.exp(-dt * (j === 2 ? 3.8 : 3.17));
       a.drift
