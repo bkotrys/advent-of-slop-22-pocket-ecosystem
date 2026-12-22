@@ -16,6 +16,21 @@ export class Ecology {
   count = life.map((s) => (s.role === 4 ? 1 : 0.72 + 0.12 * Math.cos((s.id + 1) * 3.76)));
   delta = life.map(() => 0);
   favor = [35, 35, 35];
+  // Nutrient pulses run in the opposite direction to the commands of the
+  // wardens. A tended cell feeds its host first, then the host's whole colony.
+  sap = Array.from({ length: 12 }, () => 0);
+  nutrient(r: number, l: number) {
+    return this.sap[r * 4 + l - 1] ?? 0;
+  }
+  tend(id: number) {
+    const s = life[id];
+    if (!s || s.role === 4 || !(this.count[id]! > 0)) return false;
+    const i = s.realm * 4 + s.layer - 1;
+    if (this.sap[i]! > 0.92) return false;
+    this.sap[i] = 1;
+    this.favor[s.realm] = Math.min(100, this.favor[s.realm]! + 2);
+    return true;
+  }
   until = [0, 0, 0];
   discoveries: number[] = [];
   events: LogEvent[] = [];
@@ -116,6 +131,15 @@ export class Ecology {
     this.delta[i] = n === 0 ? 0 : clamp(n * Math.exp(interval * g), 0, 1.8) - n;
   }
   advance() {
+    // The dependency reads the *previous* concentration downstream. A
+    // change cannot skip a layer or cross from one realm to its neighbour.
+    for (let r = 0; r < 3; r++)
+      for (let l = 1; l <= 4; l++) {
+        const i = r * 4 + l - 1;
+        const arriving = l === 4 ? 0 : this.sap[i + 1]! * clamp(this.count[base(r, l + 1)]! * 1.7);
+        this.sap[i] = clamp(this.sap[i]! * 0.978 + 0.114 * arriving * (1 - this.sap[i]!));
+        if (this.sap[i]! < 0.0001) this.sap[i] = 0;
+      }
     // Simultaneous updates avoid a built-in advantage for the upper levels.
     const p = this.count,
       t = this.tick;
@@ -146,7 +170,7 @@ export class Ecology {
         const decree = layer === 1 ? 1 : clamp(p[i - 1]! / 0.64);
         const speed = 0.93 + layer * 0.23,
           shelter = clamp(d * 1.35);
-        const local = energy * (0.27 + 0.73 * nursery);
+        const local = energy * (0.27 + 0.73 * nursery) * (1 + 0.284 * this.nutrient(r, layer));
         const draw = r === 1 && awake ? 0.64 : 1;
         const feast = climate.weather === 'Spore drift' ? 0.13 : 0;
         // Producers require viable colonies from the smaller world. The wardens
@@ -187,7 +211,7 @@ export class Ecology {
   // Only game data is persisted. Rebuild the trends after a new visit.
   save() {
     const { tick, count, rules, favor, until, discoveries, born, lost } = this;
-    return JSON.stringify({ tick, count, rules, favor, until, discoveries, born, lost });
+    return JSON.stringify({ tick, count, rules, favor, until, discoveries, born, lost, sap: this.sap });
   }
   static load(raw: string | null) {
     const e = new Ecology();
@@ -209,6 +233,7 @@ export class Ecology {
         return e;
       e.rules = { light: data.rules.light, rain: data.rules.rain, hunt: data.rules.hunt };
       e.count = data.count;
+      if (valid(data.sap, 12, 1)) e.sap = data.sap;
       e.favor = data.favor;
       for (let r = 0; r < 3; r++) e.count[deity(r)] = 1;
       e.until = data.until;

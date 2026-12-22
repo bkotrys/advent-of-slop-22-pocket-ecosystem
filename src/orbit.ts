@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { texture, random, TAU, PI, V, damp, mix } from './material';
+import { texture, random, TAU, PI, V, damp } from './material';
 import { houses } from './life';
-import { clamp } from './ecology';
+import { miniature } from './pocket';
+import { clamp, type Ecology } from './ecology';
 const normalVertex = `
   varying vec2 vUV;
   varying vec3 vN;
@@ -92,6 +93,7 @@ export class Planet {
     clouds: { value: 1 },
     light: { value: 1 },
   };
+  canopy = miniature(sitePositions, this.globe);
   angle = 0;
   pitch = 0;
   aim = 0;
@@ -195,8 +197,19 @@ export class Planet {
     this.tilt = 0;
     this.spin = 0;
   }
-  update(w: number, h: number, dt: number, zoom: number, descent: number, dragging: boolean, frozen: boolean) {
+  update(
+    w: number,
+    h: number,
+    dt: number,
+    zoom: number,
+    descent: number,
+    dragging: boolean,
+    frozen: boolean,
+    eco: Ecology,
+  ) {
     if (!frozen) this.clock += dt;
+    this.canopy(this.clock, eco);
+    this.params.life.value = (eco.health(0) + eco.health(1) + eco.health(2)) / 215;
     this.params.t.value = this.clock;
     if (!dragging && Math.abs(this.spin) > 0.0001) {
       this.aim += this.spin * dt * 14;
@@ -207,10 +220,10 @@ export class Planet {
     this.globe.rotation.order = 'ZXY';
     this.globe.rotation.set(this.pitch, this.angle + 0.031 * Math.sin(this.clock * 0.09), -0.11);
     const narrow = w <= h * 1.06;
-    this.cx = mix(w * (narrow ? 0.5 : 0.621), w / 2, descent);
-    this.cy = mix(h * (narrow ? 0.391 : 0.512), h / 2, descent);
+    this.cx = w / 2;
+    this.cy = h / 2;
     this.radius =
-      (narrow ? Math.min(w * 0.406, h * 0.247) : Math.min(w * 0.271, h * 0.39)) *
+      (narrow ? Math.min(w * 0.401, h * 0.39) : Math.min(w * 0.376, h * 0.39)) *
       (1 + zoom * 0.59) *
       Math.exp(2.2 * descent);
     this.camera.left = -this.cx / this.radius;

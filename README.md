@@ -2,24 +2,38 @@
 
 [Explore Vaelis](https://bkotrys.github.io/advent-of-slop-22-pocket-ecosystem/) · [Advent of AI Slop, day 22](https://advent-of-slop.quesma.com/)
 
-Drag to orbit, then pick a region. Pinch or scroll through the surface, understory, a single drop and the interior of a cell. Tap a creature or its portrait to add it to your field guide. A discovery at each of the four scales in one region earns an audience with its god in the Pantheon.
+You arrive in the forest. The creature under your feet carries a smaller ecosystem of its own.
 
-The three regions support 48 fictional species. Producers seed the next scale up. Grazers feed hunters. Wardens keep the hunt in check and depend on the court above them. In **Web of life** you can switch between the chain of command and the food web. Try switching off hunting in **World laws**, then watch the timeline. Restoring a law leaves lost species in the seed vault.
+| To explore | Use |
+| --- | --- |
+| Look around | Drag the view |
+| Move | Tap the ground, hold to walk ahead, or use WASD and the arrow keys |
+| Fly | E to rise, Q to descend, Shift to hurry |
+| Follow a creature | Tap it once. Drag to let go |
+| Go deeper | Tap the creature again, spread two fingers, scroll in, or press Enter |
+| Go back | Pinch, scroll out, use Escape or right-click. Far enough out you can turn the whole planet |
+| Visit another region | Travel past the horizon, pick it from orbit or press 1 to 3 |
+| Return to the clearing | C |
+| Pause time | Space |
+| Sound | M to toggle. Starts silent |
 
-One local day takes five seconds. The simulation pauses in a hidden tab. The browser stores your discoveries, populations, favor and world laws locally. No account is needed. Press `?` for controls, `H` for a clear view and `M` for sound. Browsers without WebGL 2 get an illustrated atlas.
+The three regions support 48 fictional species across four scales. A grazer's plates, a flower's filaments, a hunter's wings and a warden's brood shelter different landscapes. Touch a creature to scatter pollen. Follow the little swarm and see which animals respond. Nutrients reach progressively larger hosts and strengthen the local food web.
+
+Each god commands a high sovereign. Its vassals keep the hunt in check. Get close to a creature at every scale in one region to call its god for 16 local days. Elyra boosts photosynthesis, Oryn relieves grazing pressure and Varkos halves predation. Look for streams of light carrying orders between them.
+
+One local day takes five seconds. The simulation pauses in a hidden tab. The browser stores discoveries, nutrients, population and favor locally. WebGL 2 is required for the 3D world. Browsers without it get an illustrated atlas.
 
 ## How it was made
 
 Built with GPT-6 in Codex. The planet uses custom shaders and the animals use jointed procedural geometry. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **35,520,258 text tokens** for this entry from 06:31 to 08:32 UTC on 22 December 2026. Of the 35,412,658 input tokens, 35,007,105 were cached and 405,553 were uncached. Output accounted for 107,600 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **54,968,148 text tokens** for this entry from 06:31 to 09:06 UTC on 22 December 2026. Of the 54,804,117 input tokens, 54,214,057 were cached and 590,060 were uncached. Output accounted for 164,031 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 
 - [Quesma's Advent template](https://github.com/QuesmaOrg/advent-of-slop-template) provides the calendar badge, sharing controls and Pages workflow.
-- [Three.js](https://threejs.org/) renders the scenes. [Lucide](https://lucide.dev/) supplies the interface icons.
+- [Three.js](https://threejs.org/) renders the scenes.
 - The [original textures, horizons and field portraits](public/art/) were generated with [OpenAI image generation](https://openai.com/index/image-generation-api/) and packaged locally. [Art prompts](artwork.md) document each plate. The shared [preview](public/preview.png) is a 1200 × 630 browser screenshot.
-- Fonts are served locally from Fontsource. [Fraunces](https://fontsource.org/fonts/fraunces), [DM Sans](https://fontsource.org/fonts/dm-sans) and [IBM Plex Mono](https://fontsource.org/fonts/ibm-plex-mono).
 - Original ambience and chimes are synthesized on demand with the [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API). All species and lore are original. No external datasets or sound samples are used.
 
 ## Local development

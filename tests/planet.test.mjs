@@ -139,3 +139,30 @@ test('Every discovery can be recorded once, all courts can be met and persist in
   assert.ok(read.invoke(0));
   assert.ok(!read.active(1));
 });
+
+test('An interaction with a living cell travels through each host, then fades', () => {
+  const p = new Ecology(),
+    earlier = new Ecology();
+  const id = base(1, 4) + 1;
+  assert.ok(p.tend(id));
+  assert.equal(p.tend(id), false);
+  assert.equal(p.tend(deity(1)), false);
+  assert.equal(p.tend(101), false);
+  for (let i = 1; i <= 3; i++) {
+    p.advance();
+    for (let j = 1; j <= 4; j++) assert.equal(p.nutrient(1, j) > 0, j >= 4 - i);
+  }
+  run(p, 9);
+  run(earlier, 9);
+  for (let l = 1; l <= 4; l++) {
+    assert.ok(p.count[base(1, l)] > earlier.count[base(1, l)]);
+    assert.equal(p.nutrient(0, l), 0);
+    assert.equal(p.nutrient(2, l), 0);
+  }
+  const restored = Ecology.load(p.save());
+  run(restored, 120);
+  run(p, 120);
+  assert.equal(p.save(), restored.save());
+  run(p, 350);
+  assert.ok(p.sap.every((n) => n === 0));
+});

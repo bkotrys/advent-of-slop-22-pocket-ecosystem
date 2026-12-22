@@ -3,8 +3,8 @@ import { base, houses } from './life';
 import type { Planet } from './orbit';
 import type { Ecology } from './ecology';
 
-// Keep the field guide, rules and discoveries available on machines whose
-// browser cannot create a WebGL context. This lens shows photographic plates.
+// On browsers without WebGL2 the four scales remain accessible as an atlas.
+// This fallback uses photographic plates in place of the moving models.
 const photos = new Map<string, HTMLImageElement>();
 function plate(key: string) {
   let img = photos.get(key);
