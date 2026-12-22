@@ -1,5 +1,6 @@
+import { crystal, ice, chimney } from './mineral';
 import * as T from 'three';
-import { V, PI, TAU, texture, random, soft } from './material';
+import { V, TAU, texture, random, soft } from './material';
 import { height, channel } from './wilderness';
 import type { Block } from './travel';
 const { sin, cos } = Math;
@@ -210,43 +211,8 @@ function crags(x: number, z: number, obstacles: Block[]) {
 function fields() {
   const group = new T.Group();
   const rng = random(13728);
-  const quartz = new T.CylinderGeometry(0.028, 0.247, 1, 6, 6);
-  const points = quartz.attributes.position!;
-  for (let i = 0; i < points.count; i++) {
-    const x = points.getX(i),
-      y = points.getY(i),
-      z = points.getZ(i);
-    const k = 1 + 0.741 * sin((y + 0.5) * PI);
-    points.setXYZ(i, x * k, y + 0.5, z * k);
-  }
-  quartz.computeVertexNormals();
-  const stones = new T.InstancedMesh(
-    quartz,
-    new T.MeshPhysicalMaterial({
-      color: 0xeeffff,
-      roughness: 0.19,
-      metalness: 0.61,
-      iridescence: 0.46,
-      clearcoat: 0.71,
-      flatShading: true,
-      emissive: 0x184463,
-      emissiveIntensity: 0.31,
-    }),
-    871,
-  );
-  const fire = new T.InstancedMesh(
-    new T.ConeGeometry(0.26, 1, 7, 3),
-    new T.MeshStandardMaterial({
-      color: 0x973724,
-      emissive: 0xe75d21,
-      emissiveIntensity: 0.51,
-      emissiveMap: texture('mantle'),
-      map: texture('crag'),
-      roughness: 0.27,
-      metalness: 0.51,
-    }),
-    622,
-  );
+  const stones = new T.InstancedMesh(crystal(), ice(), 871);
+  const fire = chimney();
   const stem = new T.Object3D();
   for (const mesh of [stones, fire]) {
     for (let i = 0; i < mesh.count; i++) {

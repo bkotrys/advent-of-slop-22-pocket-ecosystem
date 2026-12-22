@@ -1,3 +1,4 @@
+import { crystal, ice } from './mineral';
 import * as T from 'three';
 import { PI, TAU, V, random, texture, soft } from './material';
 import { height } from './wilderness';
@@ -128,27 +129,7 @@ export function springs(obstacles: Block[]) {
   group.add(tubes, pools, cloud);
   // The rims of a hollow arch are built from the same column over and over,
   // like crystals nucleating along a seam. Each catches light at its own angle.
-  const shard = new T.CylinderGeometry(0.066, 0.306, 1, 5, 3);
-  const verts = shard.attributes.position!;
-  for (let i = 0; i < verts.count; i++) {
-    const t = verts.getY(i) + 0.5;
-    verts.setXYZ(i, verts.getX(i) * (0.72 + 1.21 * sin(t * PI)), t, verts.getZ(i) + 0.21 * t * t);
-  }
-  shard.computeVertexNormals();
-  const frost = new T.InstancedMesh(
-    shard,
-    new T.MeshPhysicalMaterial({
-      color: 0xb3eeff,
-      roughness: 0.19,
-      flatShading: true,
-      metalness: 0.59,
-      iridescence: 0.37,
-      clearcoat: 0.71,
-      emissive: 0x225d8e,
-      emissiveIntensity: 0.42,
-    }),
-    sites.length * 86,
-  );
+  const frost = new T.InstancedMesh(crystal(true), ice(), sites.length * 86);
   const stars: T.Vector3[] = [];
   sites.forEach(([x, z, k], j) => {
     const y = height(-x, z),

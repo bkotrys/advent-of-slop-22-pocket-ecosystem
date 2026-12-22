@@ -302,17 +302,25 @@ export class Habitat {
     this.pilot.update(followTime, zoom, w, h, this.guide?.origin, reach);
     this.focusDistance = this.guide?.distance ?? this.focus?.distance ?? Math.max(7.23, this.pilot.above + 1.6);
     if (this.pilot.sky < 0.001 && !this.immersed) {
-      const large = hero;
-      if (large && large.distance < 8 && large.group.visible && (!this.guide || this.guide === large)) {
-        const face = large.group.getObjectByName('move2')!;
-        const point = face.localToWorld(new V(0.221, 0.059, 0.329));
-        const d = this.camera.position.distanceTo(point);
-        const center = point.project(this.camera);
-        const strength =
-          (1 - ease(clamp((large.distance - 4.9) / 2.69))) *
-          (1 - ease(clamp((Math.max(Math.abs(center.x), Math.abs(center.y)) - 0.64) / 0.44)));
-        if (center.z < 1 && center.z > 0) this.focusDistance = mix(this.focusDistance, d, strength);
-      }
+      let best = 0;
+      for (const range of this.ranges.values())
+        for (const host of range.actors) {
+          if (!host.back || host.distance > 8 || !host.group.visible || (this.guide && this.guide !== host))
+            continue;
+          const face = host.group.getObjectByName('move2')!;
+          // Focus on the eye on this side of the head, also when the animal's
+          // centre has moved outside the frame. Use distance along the lens axis.
+          const side = face.worldToLocal(this.camera.position.clone()).z < 0 ? -1 : 1;
+          const point = face.localToWorld(new V(0.221, 0.059, 0.329 * side));
+          const depth = -point.clone().applyMatrix4(this.camera.matrixWorldInverse).z;
+          const center = point.project(this.camera);
+          const strength =
+            (1 - ease(clamp((host.distance - 4.9) / 2.69))) *
+            (1 - ease(clamp((Math.max(Math.abs(center.x), Math.abs(center.y)) - 0.64) / 0.44)));
+          if (depth < 0.27 || strength <= best) continue;
+          best = strength;
+          this.focusDistance = mix(this.focusDistance, depth, strength);
+        }
     }
     if (this.pilot.sky > 0.001) this.focusDistance = this.pilot.depth;
     if (this.skin > 0) this.ride(w, h, dt, e);

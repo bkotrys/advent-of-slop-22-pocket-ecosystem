@@ -91,16 +91,26 @@ function groundMesh(r: number, l: number) {
     vertexColors: true,
   });
   mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
+    shader.vertexShader =
+      'varying vec3 vaGround;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvaGround=position;');
+    shader.fragmentShader =
+      'varying vec3 vaGround;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
       vec4 field=texture2D(map,vMapUv);
       float lum=dot(field.rgb,vec3(.2126,.7152,.0722));
       vec3 grit=texture2D(map,vMapUv*3.6+vec2(.884)).rgb;
       vec3 scanned=mix(field.rgb,vec3(lum),${r === 0 ? '.48' : '.96'});
       diffuseColor.rgb*=scanned*(1.85+1.6*grit);
+      float ice=smoothstep(14.,25.,-vaGround.x+3.*sin(vaGround.z*.35));
+      float crust=smoothstep(.04,.31,lum+.31*grit.g+vaGround.y*.058+.044*cos(vaGround.x*.53));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.387,.561,.76)*(.53+1.7*lum+grit.r),ice*(.13+.84*crust));
+      float ash=smoothstep(14.,26.,vaGround.x-2.*cos(vaGround.z*.49));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.146,.059,.042)*(.34+3.1*lum+1.27*grit.r),ash*.64);
     `,
-    );
+      );
   };
   const land = new T.Mesh(g, mat);
   land.receiveShadow = true;
@@ -329,7 +339,7 @@ function foliage(r: number, l: number) {
 
 // Reinforced flutes run all the way from the roots to a pleated crown. Their
 // profile, color and ring count differ between the three climates.
-function canopy(r: number, l: number, obstacles: Block[]) {
+function canopy(r: number, l: number, obstacles: Block[], wind: { value: number }) {
   const group = new T.Group(),
     rng = random(r * 317 + l * 12);
   const organic = r !== 1;
@@ -355,7 +365,7 @@ function canopy(r: number, l: number, obstacles: Block[]) {
   }
   surface.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   surface.computeVertexNormals();
-  const cap = new T.PlaneGeometry(1, 1, 83, 9),
+  const cap = new T.PlaneGeometry(1, 1, 126, 16),
     pos = cap.attributes.position!,
     cu = cap.attributes.uv!,
     capCol: number[] = [];
@@ -468,18 +478,77 @@ function canopy(r: number, l: number, obstacles: Block[]) {
     const caps = scatter(cap, crown, points.length, plant);
     caps.castShadow = true;
     group.add(caps);
-    const vines = new T.CylinderGeometry(0.021, 0.006, 1, 4, 1, true);
-    const hair = new T.MeshStandardMaterial({ color: 0x799663, emissive: 0x313816 });
+    // Each tendril starts at a point on the warped underside of its cap.
+    const vines = new T.CylinderGeometry(0.019, 0.007, 1, 6, 16, true);
+    const vp = vines.attributes.position!;
+    for (let i = 0; i < vp.count; i++) {
+      const length = 0.5 - vp.getY(i);
+      const nodule = 1 + 3.41 * Math.exp(-(((length - 0.94) / 0.038) ** 2)) + 0.83 * sin(length * 17) ** 6;
+      vp.setXYZ(
+        i,
+        vp.getX(i) * nodule + 0.042 * length * sin(11 * length),
+        -length,
+        vp.getZ(i) * nodule + 0.069 * length * cos(11 * length),
+      );
+    }
+    vines.computeVertexNormals();
+    const hair = new T.MeshStandardMaterial({ color: 0xb8a57b, map: wood, roughness: 0.43, metalness: 0.19 });
+    hair.onBeforeCompile = (s) => {
+      s.uniforms.vaWind = wind;
+      s.vertexShader =
+        'uniform float vaWind; varying float vaEnd;\n' +
+        s.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        #include <begin_vertex>
+        float sway=vaWind*.91+instanceMatrix[3].x*1.72+instanceMatrix[3].z*.61;
+        float fall=-position.y;
+        transformed.x+=.103*fall*fall*sin(sway+fall*2.7);
+        transformed.z+=.123*fall*fall*cos(1.13*sway+fall*1.4);
+        vaEnd=smoothstep(.856,.94,fall)*(1.-smoothstep(.96,1.,fall));
+      `,
+        );
+      s.fragmentShader =
+        'varying float vaEnd;\n' +
+        s.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance+=vColor.rgb*(.032+vaEnd*.84);
+      `,
+        );
+    };
     group.add(
       scatter(vines, hair, points.length * 32, (o, i) => {
         const [x, z, s] = points[i % points.length] as [number, number, number];
         const k = s * (l === 2 ? 1.86 : 1),
           a = rng() * TAU,
           len = 0.32 + 3.46 * rng() ** 2;
-        o.position.set(x + k * cos(a) * 1.69, height(x, z) + (5.91 - len / 2) * k, z + k * sin(a) * 1.69);
+        const fraction = 0.47 + 0.21 * (1 + sin(i * 4.812));
+        const lobe = 1 + 0.22 * cos(a * 5) + 0.07 * sin(13 * a);
+        const rad = 0.016 + fraction * 2.83 * lobe;
+        let y =
+          6.11 +
+          1.311 * fraction -
+          1.566 * fraction * fraction +
+          fraction * fraction * 0.18 * sin(7 * a) +
+          0.063 * sin(26 * a) * fraction;
+        let dx = cos(a) * rad,
+          dz = sin(a) * rad - 0.32;
+        const cold = T.MathUtils.smoothstep(-x, 12, 24);
+        const edge = hypot(dx, dz);
+        y += cold * edge * (0.31 + 0.46 * Math.abs(sin(Math.atan2(dx, dz) * 7)) ** 4);
+        dx *= 1 - cold * 0.26;
+        dz *= 1 - cold * 0.26;
+        const angle = (i % points.length) * 3.691;
+        o.position.set(
+          x + k * (dx * cos(angle) + dz * sin(angle)),
+          height(x, z) - 0.1 + (y + 0.011) * k,
+          z + k * (dz * cos(angle) - dx * sin(angle)),
+        );
         o.scale.set(k, len * k, k);
-        o.rotation.set(0.083 * cos(a), 0, 0.12 * sin(a));
-        return new T.Color(0xffffff).multiplyScalar(0.44 + rng() * 0.51);
+        o.rotation.set(0.041 * cos(a), a, 0.061 * sin(a));
+        return new T.Color(x < -15 ? 0x77cffa : x > 15 ? 0xf8813c : 0x9ea661).multiplyScalar(0.44 + rng() * 0.51);
       }),
     );
   }
@@ -626,7 +695,7 @@ export function wilderness(r: number, l: number, scene: T.Scene) {
     cliff(r, obstacles),
     grass.mesh,
     foliage(r, l),
-    canopy(r, l, obstacles),
+    canopy(r, l, obstacles, grass.time),
     weather.g,
   );
   const sun = new T.DirectionalLight(palette.sky, 3.6);

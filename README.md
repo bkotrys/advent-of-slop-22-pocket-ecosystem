@@ -30,7 +30,7 @@ One local day takes five seconds. The simulation pauses in a hidden tab. The bro
 
 Built with GPT-6 in Codex. The landscape and its inhabitants share a 3D scene. The camera follows an arc around the shoulder and lands on a patch of skin attached to the moving skeleton. Each of the six legs bends to meet the terrain. The visitor’s route connects two points on this same skeleton. The grazer blinks over a reflective cornea and unfurls ribbed fins beneath the canopy. A depth-aware shader changes focus as the distance to the subject changes. TypeScript runs a deterministic population model at four steps per day. The ecology is fictional and designed for exploration.
 
-Codex recorded **124,375,031 text tokens** for this entry from 06:31 to 11:27 UTC on 22 December 2026. Of the 124,087,406 input tokens, 123,004,574 were cached and 1,082,832 were uncached. Output accounted for 287,625 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
+Codex recorded **132,021,733 text tokens** for this entry from 06:31 to 11:35 UTC on 22 December 2026. Of the 131,723,167 input tokens, 130,592,286 were cached and 1,130,881 were uncached. Output accounted for 298,566 tokens. This snapshot includes repeated context reads and excludes later checks and image generation.
 
 ## Sources
 

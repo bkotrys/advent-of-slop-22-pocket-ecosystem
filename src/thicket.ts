@@ -55,6 +55,9 @@ export function thicket() {
       #include <begin_vertex>
       vec3 plant=instanceMatrix[3].xyz;
       transformed.y+=.043*position.z*position.z*sin(plant.x+plant.y*.91+vaWind*1.41+position.z);
+      vec3 tip=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      float pass=1.-smoothstep(.064,.93,distance(cameraPosition,tip));
+      transformed.y-=.53*pass*position.z;
       vein=uv;
     `,
       );
@@ -179,7 +182,8 @@ export function thicket() {
     const x = d * cos(a),
       z = d * sin(a);
     if (hypot(x, z - 3) < 4.4 || Math.abs(x - channel(z)) < 3.51 || hypot(Math.abs(x) - 31, z - 3) < 4) continue;
-    const scale = 0.32 + 1.79 * rng() ** 2;
+    // Low ground cover keeps the path from the encounter to the clearing open.
+    const scale = (0.32 + 1.79 * rng() ** 2) * (hypot(x - 0.38, z - 8.3) < 4.2 ? 0.26 : 1);
     sprig(x, z, scale, a + (rng() - 0.5) * 1.2, i % 5);
   }
   const assemble = (geom: T.BufferGeometry, mat: T.Material, poses: T.Matrix4[]) => {
